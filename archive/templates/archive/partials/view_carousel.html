@@ -1,0 +1,352 @@
+    <section id="view-carousel" class="view-panel active" aria-label="MCTE Mhow Public Photo Archive Landing Page">
+      <div id="view-landing" class="landing-hero-screen" aria-label="MCTE Digital Archive">
+        <img
+          class="landing-hero-bg"
+          src="/src/assets/images/archive_campus_arch_1975_1796666730555.jpg"
+          alt="MCTE Campus Archive"
+        />
+        <div class="landing-hero-content">
+          <h1 class="landing-hero-title">MCTE DIGITAL ARCHIVE</h1>
+          <button type="button" id="landing-browse-btn" class="landing-hero-cta" onclick="switchView('archive')">
+            <span>Browse through memories</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- FILTER & SEARCH BAR ABOVE CAROUSELS -->
+      <header class="landing-filter-bar" aria-label="Search and Filter Photographs">
+        <div class="landing-top-row">
+          <div class="landing-brand">
+            <div>
+              <div class="kicker" style="margin-bottom:2px;">MCTE MHOW</div>
+              <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
+                <h1 class="font-serif" style="font-size:24px;line-height:1.15;">Photo Archive</h1>
+                <span class="tag-chip" id="public-count-badge">{{ photos|length }} Photos</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="landing-actions">
+            <span class="tag-chip" id="session-user-badge" style="background:#E7ECE5;border-color:var(--outline);">
+              {% if current_user %}
+                {{ current_user.displayName }} [{{ current_user.roleLabel }}]
+              {% else %}
+                Visitor
+              {% endif %}
+            </span>
+            <button type="button" id="landing-filters-toggle-btn" class="btn-outline" aria-expanded="false" aria-controls="landing-filters-collapse" onclick="toggleLandingFilters()">
+              <span class="material-symbols-outlined" style="font-size:17px;">tune</span>
+              <span id="landing-filters-toggle-label">Filters</span>
+            </button>
+            <button type="button" class="btn-outline" onclick="switchView('archive')">
+              <span class="material-symbols-outlined" style="font-size:17px;">grid_view</span>
+              <span>All Photos</span>
+            </button>
+            <button type="button" class="btn-outline" onclick="switchView('docs')">
+              <span class="material-symbols-outlined" style="font-size:17px;">menu_book</span>
+              <span>Knowledge Archive</span>
+            </button>
+            <button type="button" id="landing-upload-course-btn" class="btn-outline staff-only-btn" onclick="startUploadFlow('course', true)" style="{% if not authenticated %}display:none;{% endif %}">
+              <span class="material-symbols-outlined" style="font-size:17px;">school</span>
+              <span>Upload Course Photograph</span>
+            </button>
+            <button type="button" id="landing-upload-event-btn" class="btn-outline staff-only-btn" onclick="startUploadFlow('event', true)" style="{% if not authenticated %}display:none;{% endif %}">
+              <span class="material-symbols-outlined" style="font-size:17px;">event</span>
+              <span>Upload Event Photograph</span>
+            </button>
+            <button type="button" id="landing-upload-bulk-btn" class="btn-outline staff-only-btn" onclick="startUploadFlow('bulk', false)" style="{% if not authenticated %}display:none;{% endif %}">
+              <span class="material-symbols-outlined" style="font-size:17px;">collections</span>
+              <span>Bulk Upload</span>
+            </button>
+            <button type="button" id="landing-signin-btn" class="btn-primary" onclick="openLoginModal()" style="{% if authenticated %}display:none;{% endif %}">
+              <span class="material-symbols-outlined" style="font-size:17px;">login</span>
+              <span>Staff Sign In</span>
+            </button>
+            <button type="button" id="landing-signout-btn" class="btn-outline" onclick="logoutSession()" style="{% if not authenticated %}display:none;{% endif %}">
+              <span class="material-symbols-outlined" style="font-size:17px;">logout</span>
+              <span>Sign Out</span>
+            </button>
+          </div>
+        </div>
+
+        <div id="landing-filters-collapse" class="landing-filters-collapse">
+        <div class="filter-controls-row">
+          <div class="filter-search-wrap">
+            <input
+              type="search"
+              id="landing-search-input"
+              class="input-control"
+              placeholder="Search name, course, faculty, appointment, or tag..."
+              onfocus="showSearchSuggestions('landing')"
+              oninput="onSearchInput('landing')"
+              autocomplete="off"
+              aria-label="Search photographs"
+            />
+            <div id="landing-search-suggestions" class="search-suggestions-dropdown" role="listbox"></div>
+          </div>
+          <select id="landing-section-filter" class="select-control" onchange="onFilterControlChange('landing')" aria-label="Filter by collection">
+            <option value="">All Collections (Courses &amp; Events)</option>
+            <option value="courses">Courses Only</option>
+            <option value="events">Event Photographs Only</option>
+          </select>
+          <select id="landing-category-filter" class="select-control" onchange="onFilterControlChange('landing')" aria-label="Filter by category">
+            <option value="">All Categories</option>
+          </select>
+          <select id="landing-course-filter" class="select-control" onchange="onFilterControlChange('landing')" aria-label="Filter by course">
+            <option value="">All Courses</option>
+          </select>
+          <select id="landing-wing-filter" class="select-control" onchange="onFilterControlChange('landing')" aria-label="Filter by wing or faculty">
+            <option value="">All Wings &amp; Faculties</option>
+          </select>
+          <select id="landing-person-filter" class="select-control" onchange="onFilterControlChange('landing')" aria-label="Filter by person name">
+            <option value="">All People (Names)</option>
+          </select>
+          <select id="landing-role-filter" class="select-control" onchange="onFilterControlChange('landing')" aria-label="Filter by role">
+            <option value="">All Roles</option>
+          </select>
+          <select id="landing-appointment-filter" class="select-control" onchange="onFilterControlChange('landing')" aria-label="Filter by appointment">
+            <option value="">All Appointments</option>
+          </select>
+          <select id="landing-tag-filter" class="select-control" onchange="onFilterControlChange('landing')" aria-label="Filter by tag">
+            <option value="">All Tags</option>
+          </select>
+          <button type="button" class="btn-outline" onclick="clearLandingFilters()">
+            <span class="material-symbols-outlined" style="font-size:17px;">filter_alt_off</span>
+            <span>Clear</span>
+          </button>
+        </div>
+        </div>
+      </header>
+
+      <!-- INSTANT SEARCH / FILTER RESULTS PANEL (Appears below filter bar when searching or filtering) -->
+      <section id="landing-search-results" class="filtered-results-panel" aria-label="Filtered Photographs Results">
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;">
+          <div>
+            <div class="kicker">SEARCH &amp; FILTER RESULTS</div>
+            <h2 id="landing-results-heading" class="font-serif" style="font-size:22px;">Matching Photographs</h2>
+          </div>
+          <button type="button" class="btn-outline" onclick="clearLandingFilters()">Show All Carousels Only</button>
+        </div>
+        <div id="landing-results-grid" class="card-grid"></div>
+      </section>
+
+      <!-- WIDESCREEN WIDTH COVERED CAROUSEL 1: COURSES -->
+      <section id="courses-carousel" class="widescreen-carousel-section" aria-label="Courses Widescreen Carousel">
+        <div class="carousel-progress-track">
+          <div id="courses-progress" class="carousel-progress-bar"></div>
+        </div>
+
+        <div class="carousel-topbar">
+          <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+            <span class="section-pill">
+              <span class="material-symbols-outlined" style="font-size:15px;">school</span>
+              <span>Courses</span>
+            </span>
+            <div class="glass-pill font-mono">
+              <span id="courses-counter">COURSE 0 / 0</span>
+              <span>•</span>
+              <span id="courses-accession">—</span>
+              <span>•</span>
+              <span id="courses-designation">No uploads yet</span>
+            </div>
+          </div>
+
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+            <button type="button" class="glass-btn" onclick="prevSectionPlate('courses')" title="Previous Course Photo">
+              <span class="material-symbols-outlined" style="font-size:18px;">chevron_left</span>
+            </button>
+            <button type="button" id="courses-play-btn" class="glass-btn" onclick="toggleSectionAutoplay('courses')" title="Pause / Resume Courses Carousel">
+              <span id="courses-play-icon" class="material-symbols-outlined" style="font-size:18px;">pause</span>
+              <span id="courses-play-label">Running</span>
+            </button>
+            <button type="button" class="glass-btn" onclick="nextSectionPlate('courses')" title="Next Course Photo">
+              <span class="material-symbols-outlined" style="font-size:18px;">chevron_right</span>
+            </button>
+            <button type="button" class="glass-btn" onclick="openLightboxForSection('courses')" title="View Full Photograph &amp; Metadata">
+              <span class="material-symbols-outlined" style="font-size:18px;">photo_camera</span>
+              <span>Open Photo</span>
+            </button>
+            <button type="button" class="glass-btn staff-only-btn" onclick="openEditModalForSection('courses')" style="{% if not authenticated %}display:none;{% endif %}" title="Edit Metadata">
+              <span class="material-symbols-outlined" style="font-size:18px;">edit_note</span>
+              <span>Edit</span>
+            </button>
+            <button type="button" class="glass-btn face-enabled-btn" onclick="openFaceModalForSection('courses')" style="display:none;" title="Recognize &amp; Tag Faces">
+              <span class="material-symbols-outlined" style="font-size:18px;">face</span>
+              <span>Faces</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="carousel-backdrop" onclick="openLightboxForSection('courses')">
+          <img
+            id="courses-hero-img"
+            class="hero-plate"
+            src=""
+            alt="Course Photograph"
+            style="display:none;"
+          />
+        </div>
+
+        <div class="carousel-footer">
+          <div class="carousel-caption-row">
+            <div class="carousel-title-block">
+              <div id="courses-kicker" class="carousel-kicker">COURSES</div>
+              <h2 id="courses-title" class="carousel-title">No course photos yet</h2>
+              <p id="courses-caption" class="carousel-provenance"></p>
+              <div id="courses-tags" style="display:flex;gap:6px;flex-wrap:wrap;margin-top:10px;"></div>
+            </div>
+          </div>
+          <div id="courses-thumbs" class="thumb-strip"></div>
+        </div>
+      </section>
+
+      <!-- WIDESCREEN WIDTH COVERED CAROUSEL 2: EVENT PHOTOGRAPHS -->
+      <section id="events-carousel" class="widescreen-carousel-section events-band" aria-label="Event Photographs Widescreen Carousel">
+        <div class="carousel-progress-track">
+          <div id="events-progress" class="carousel-progress-bar"></div>
+        </div>
+
+        <div class="carousel-topbar">
+          <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+            <span class="section-pill events">
+              <span class="material-symbols-outlined" style="font-size:15px;">event</span>
+              <span>Event Photographs</span>
+            </span>
+            <div class="glass-pill font-mono">
+              <span id="events-counter">EVENT 0 / 0</span>
+              <span>•</span>
+              <span id="events-accession">—</span>
+              <span>•</span>
+              <span id="events-category">No uploads yet</span>
+            </div>
+          </div>
+
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+            <button type="button" class="glass-btn" onclick="prevSectionPlate('events')" title="Previous Event Photo">
+              <span class="material-symbols-outlined" style="font-size:18px;">chevron_left</span>
+            </button>
+            <button type="button" id="events-play-btn" class="glass-btn" onclick="toggleSectionAutoplay('events')" title="Pause / Resume Events Carousel">
+              <span id="events-play-icon" class="material-symbols-outlined" style="font-size:18px;">pause</span>
+              <span id="events-play-label">Running</span>
+            </button>
+            <button type="button" class="glass-btn" onclick="nextSectionPlate('events')" title="Next Event Photo">
+              <span class="material-symbols-outlined" style="font-size:18px;">chevron_right</span>
+            </button>
+            <button type="button" class="glass-btn" onclick="openLightboxForSection('events')" title="View Full Photograph &amp; Metadata">
+              <span class="material-symbols-outlined" style="font-size:18px;">photo_camera</span>
+              <span>Open Photo</span>
+            </button>
+            <button type="button" class="glass-btn staff-only-btn" onclick="openEditModalForSection('events')" style="{% if not authenticated %}display:none;{% endif %}" title="Edit Metadata">
+              <span class="material-symbols-outlined" style="font-size:18px;">edit_note</span>
+              <span>Edit</span>
+            </button>
+            <button type="button" class="glass-btn face-enabled-btn" onclick="openFaceModalForSection('events')" style="display:none;" title="Recognize &amp; Tag Faces">
+              <span class="material-symbols-outlined" style="font-size:18px;">face</span>
+              <span>Faces</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="carousel-backdrop" onclick="openLightboxForSection('events')">
+          <img
+            id="events-hero-img"
+            class="hero-plate"
+            src=""
+            alt="Event Photograph"
+            style="display:none;"
+          />
+        </div>
+
+        <div class="carousel-footer">
+          <div class="carousel-caption-row">
+            <div class="carousel-title-block">
+              <div id="events-kicker" class="carousel-kicker">EVENTS</div>
+              <h2 id="events-title" class="carousel-title">No event photos yet</h2>
+              <p id="events-caption" class="carousel-provenance"></p>
+              <div id="events-tags" style="display:flex;gap:6px;flex-wrap:wrap;margin-top:10px;"></div>
+            </div>
+          </div>
+          <div id="events-thumbs" class="thumb-strip"></div>
+        </div>
+      </section>
+    </section>
+
+    <!-- PUBLIC PHOTO LIGHTBOX + METADATA DOSSIER MODAL (No login required) -->
+    <div id="photo-lightbox-modal" class="modal-backdrop" onclick="closePhotoLightbox()" role="dialog" aria-label="Full Photograph Viewer">
+      <div class="lightbox-box" onclick="event.stopPropagation()">
+        <div class="lightbox-stage">
+          <img
+            id="lightbox-img"
+            src=""
+            alt=""
+            referrerpolicy="no-referrer"
+            onerror="this.src='/src/assets/images/archive_campus_arch_1975_1796666730555.jpg'"
+          />
+        </div>
+        <div class="lightbox-meta">
+          <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;">
+            <div>
+              <div id="lightbox-accession" class="kicker"></div>
+              <h2 id="lightbox-title" class="font-serif" style="font-size:24px;line-height:1.2;"></h2>
+            </div>
+            <button type="button" class="btn-outline" onclick="closePhotoLightbox()">Close</button>
+          </div>
+
+          <p id="lightbox-caption" style="font-size:14px;line-height:1.55;color:var(--text-main);"></p>
+
+          <div class="meta-grid">
+            <div class="meta-box">
+              <span class="meta-label">Category</span>
+              <div id="lightbox-category" class="meta-value"></div>
+            </div>
+            <div class="meta-box">
+              <span class="meta-label">Wing / Faculty</span>
+              <div id="lightbox-wing" class="meta-value"></div>
+            </div>
+            <div class="meta-box">
+              <span class="meta-label">Course</span>
+              <div id="lightbox-course" class="meta-value"></div>
+            </div>
+            <div class="meta-box">
+              <span class="meta-label">Batch</span>
+              <div id="lightbox-batch" class="meta-value font-mono"></div>
+            </div>
+            <div class="meta-box">
+              <span class="meta-label">Date Recorded</span>
+              <div id="lightbox-date" class="meta-value font-mono"></div>
+            </div>
+            <div class="meta-box">
+              <span class="meta-label">Year / Month</span>
+              <div id="lightbox-year-month" class="meta-value"></div>
+            </div>
+          </div>
+
+          <div id="lightbox-custom-meta" class="meta-grid" style="display:none;"></div>
+
+          <div class="meta-box">
+            <span class="meta-label">Tags</span>
+            <div id="lightbox-tags" style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px;"></div>
+          </div>
+
+          <div>
+            <span class="meta-label" style="margin-bottom:6px;">Named Roll by Row</span>
+            <div id="lightbox-roll" style="display:flex;flex-direction:column;gap:8px;font-size:13px;"></div>
+          </div>
+
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;padding-top:6px;border-top:1px solid var(--outline-soft);flex-wrap:wrap;">
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              <button type="button" id="lightbox-edit-btn" class="btn-primary staff-only-btn" onclick="editFromLightbox()" style="{% if not authenticated %}display:none;{% endif %}">
+                <span class="material-symbols-outlined" style="font-size:16px;">edit</span>
+                <span>Edit Metadata</span>
+              </button>
+              <button type="button" id="lightbox-face-btn" class="btn-outline face-enabled-btn" onclick="openFaceModalFromLightbox()" style="display:none;">
+                <span class="material-symbols-outlined" style="font-size:16px;">face</span>
+                <span>Recognize Faces</span>
+              </button>
+            </div>
+            <span class="font-mono" style="font-size:11px;color:var(--text-muted);" id="lightbox-checksum"></span>
+          </div>
+        </div>
+      </div>
+    </div>
+

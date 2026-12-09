@@ -1,0 +1,406 @@
+    <section id="view-upload" class="view-panel">
+      <div class="upload-full-stage">
+        <!-- STEP 1: PHOTO & DOCUMENT UPLOAD OPTIONS -->
+        <div class="upload-top-bar">
+          <div style="display:flex;justify-content:space-between;align-items:flex-end;flex-wrap:wrap;gap:14px;">
+            <div>
+              <h1 id="up-heading" class="font-serif" style="font-size:28px;">Upload Course Photograph</h1>
+            </div>
+            <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
+              <button type="button" id="up-analyze-btn" class="btn-primary" onclick="analyzeUploadedPhoto()">
+                <span class="material-symbols-outlined" style="font-size:18px;">document_scanner</span>
+                <span>Re-scan Text</span>
+              </button>
+              <button type="button" class="btn-outline" onclick="switchView('archive')">
+                <span>All Photos</span>
+              </button>
+              <button type="button" class="btn-outline" onclick="switchView('docs')">
+                <span>Knowledge Archive</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="upload-mode-bar" role="group" aria-label="Upload Type">
+            <button type="button" id="up-btn-course" class="upload-mode-btn active" onclick="chooseUploadMode('course', true)">
+              <span class="material-symbols-outlined">school</span>
+              <span>Upload Course Photograph</span>
+            </button>
+            <button type="button" id="up-btn-event" class="upload-mode-btn" onclick="chooseUploadMode('event', true)">
+              <span class="material-symbols-outlined">event</span>
+              <span>Upload Event Photograph</span>
+            </button>
+            <button type="button" id="up-btn-bulk" class="upload-mode-btn" onclick="chooseUploadMode('bulk', false)">
+              <span class="material-symbols-outlined">collections</span>
+              <span>Bulk Upload</span>
+            </button>
+            <button type="button" id="up-btn-doc" class="upload-mode-btn" onclick="chooseUploadMode('doc', false)">
+              <span class="material-symbols-outlined">upload_file</span>
+              <span>Upload Document</span>
+            </button>
+            <button type="button" id="up-btn-doc-bulk" class="upload-mode-btn" onclick="chooseUploadMode('doc_bulk', false)">
+              <span class="material-symbols-outlined">drive_folder_upload</span>
+              <span>Bulk Upload Docs</span>
+            </button>
+          </div>
+        </div>
+
+        <form id="upload-photo-form" class="upload-full-stage" onsubmit="submitPhotoUpload(event)">
+          <div id="up-single-file-wrap" class="upload-form-band" style="padding-bottom:0;">
+            <label class="meta-label" for="up-file">Photograph File</label>
+            <input id="up-file" type="file" accept="image/*" class="input-control" onchange="handleLocalImageFile(event)" />
+          </div>
+
+        <!-- BULK UPLOAD PANEL (Shown when Bulk Upload mode is selected) -->
+        <div id="up-bulk-panel" class="upload-form-band" style="display:none;">
+          <div class="form-section-panel">
+            <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;">
+              <h2 class="font-serif" style="font-size:24px;">Bulk Upload Queue</h2>
+              <span id="bulk-status-text" class="font-mono" style="font-size:12px;color:var(--secondary);">Select multiple photographs to scan and save.</span>
+            </div>
+
+            <div style="display:grid;grid-template-columns:220px minmax(0, 1fr);gap:12px;align-items:end;">
+              <div>
+                <label class="meta-label" for="bulk-default-type">Batch Photo Type</label>
+                <select id="bulk-default-type" class="select-control" onchange="onBulkDefaultTypeChange()">
+                  <option value="course">Course Photographs</option>
+                  <option value="event">Event Photographs</option>
+                </select>
+              </div>
+              <div>
+                <label class="meta-label" for="up-bulk-files">Select Multiple Photographs</label>
+                <input id="up-bulk-files" type="file" accept="image/*" multiple class="input-control" onchange="handleBulkFilesSelected(event)" />
+              </div>
+            </div>
+
+            <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;">
+              <button type="button" id="bulk-scan-btn" class="btn-outline" onclick="scanAllBulkItems()">
+                <span class="material-symbols-outlined" style="font-size:18px;">document_scanner</span>
+                <span>Scan All (OCR)</span>
+              </button>
+              <button type="button" id="bulk-save-btn" class="btn-primary" onclick="saveAllBulkItems()">
+                <span class="material-symbols-outlined" style="font-size:18px;">cloud_upload</span>
+                <span>Save All</span>
+              </button>
+              <button type="button" class="btn-outline" onclick="clearBulkQueue()">
+                <span>Clear Queue</span>
+              </button>
+            </div>
+
+            <div id="bulk-queue-list" class="bulk-queue-list"></div>
+          </div>
+        </div>
+
+        <!-- FULL SCREEN-WIDTH PHOTO PREVIEW (Shown once a photo is uploaded) -->
+        <div id="up-preview-wrap" class="upload-widescreen-preview">
+          <img
+            id="up-preview-img"
+            src=""
+            alt="Uploaded photograph full-width preview"
+          />
+        </div>
+
+        <!-- STEP 2: OFFLINE OCR EXTRACTED DETAILS DIRECTLY BELOW THE PHOTO -->
+        <div id="up-ocr-band" class="upload-ocr-band">
+          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+            <span class="meta-label" style="margin:0;">Extracted Text</span>
+            <span id="up-ocr-status" class="font-mono" style="font-size:12px;color:var(--secondary);">
+              Select an image to extract details.
+            </span>
+          </div>
+          <textarea
+            id="up-ocr-preview"
+            rows="4"
+            class="textarea-control font-mono"
+            style="font-size:12px;background:var(--bg-lowest);"
+            placeholder="Extracted text appears here..."
+            readonly
+          ></textarea>
+        </div>
+
+        <!-- STEP 3: EDITABLE METADATA FORM & CELL-BASED NAMED ROLL -->
+        <div id="up-single-form-band" class="upload-form-band">
+          <div class="form-section-panel">
+            <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;border-bottom:1px solid var(--outline-soft);padding-bottom:12px;">
+              <div>
+                <h2 class="font-serif" style="font-size:24px;">Photo Details</h2>
+              </div>
+            </div>
+
+            <div id="up-core-fields-grid" style="display:grid;grid-template-columns:repeat(auto-fit, minmax(250px, 1fr));gap:16px;">
+            <div data-field-scope="photo" data-field-key="accessionId">
+              <label class="meta-label" for="up-accession">Accession ID *</label>
+              <input id="up-accession" class="input-control" placeholder="Accession ID" required />
+            </div>
+            <div data-field-scope="photo" data-field-key="title">
+              <label id="up-title-label" class="meta-label" for="up-title">Photo Title *</label>
+              <input id="up-title" class="input-control" placeholder="Photo title" required />
+            </div>
+            <div id="up-event-type-wrap" data-event-only="true" style="display:none;">
+              <label class="meta-label" for="up-event-type">Event Type *</label>
+              <select id="up-event-type" class="select-control" onchange="handleEventTypeChange('up', this.value)">
+                <option value="Exercise">Exercise</option>
+                <option value="Social">Social</option>
+                <option value="Ceremonial Parade">Ceremonial Parade</option>
+                <option value="Seminar / Workshop">Seminar / Workshop</option>
+                <option value="Sports & Athletics">Sports &amp; Athletics</option>
+                <option value="Mess Function">Mess Function</option>
+                <option value="Training Demo">Training Demo</option>
+                <option value="Visit / Inspection">Visit / Inspection</option>
+                <option value="Convocation">Convocation</option>
+                <option value="__OTHER__">+ Other (Add Custom)...</option>
+              </select>
+            </div>
+            <div id="up-location-wrap" data-event-only="true" style="display:none;">
+              <label class="meta-label" for="up-location">Location</label>
+              <input id="up-location" class="input-control" placeholder="Location (e.g. Parade Ground, Mhow)" />
+            </div>
+            <div data-field-scope="photo" data-field-key="category">
+              <label class="meta-label" for="up-category">Photo Category *</label>
+              <select id="up-category" class="select-control" onchange="handleUploadCategoryChange(this.value)"></select>
+            </div>
+            <div data-field-scope="photo" data-field-key="wing">
+              <label class="meta-label" for="up-wing">Wing / Department *</label>
+              <select id="up-wing" class="select-control" onchange="handleGroupSelectOther('wing', 'up-wing', this.value)"></select>
+            </div>
+            <div data-field-scope="photo" data-field-key="courseName">
+              <label class="meta-label" for="up-course-name">Course</label>
+              <input id="up-course-name" class="input-control" placeholder="Course (e.g. RC 75)" />
+            </div>
+            <div data-field-scope="photo" data-field-key="batchNumber">
+              <label class="meta-label" for="up-batch">Batch</label>
+              <input id="up-batch" class="input-control" placeholder="Batch" />
+            </div>
+            <div data-field-scope="photo" data-field-key="captureDate">
+              <label class="meta-label" for="up-date">Date (YYYY-MM-DD)</label>
+              <input id="up-date" type="date" class="input-control" onchange="syncYearMonthFromDate('up')" />
+            </div>
+            <div data-field-scope="photo" data-field-key="year">
+              <label class="meta-label" for="up-year">Year</label>
+              <input id="up-year" type="number" class="input-control" placeholder="YYYY" />
+            </div>
+            <div data-field-scope="photo" data-field-key="captureMonth">
+              <label class="meta-label" for="up-month">Month</label>
+              <select id="up-month" class="select-control">
+                <option value="">Select Month...</option>
+                <option value="January">January</option>
+                <option value="February">February</option>
+                <option value="March">March</option>
+                <option value="April">April</option>
+                <option value="May">May</option>
+                <option value="June">June</option>
+                <option value="July">July</option>
+                <option value="August">August</option>
+                <option value="September">September</option>
+                <option value="October">October</option>
+                <option value="November">November</option>
+                <option value="December">December</option>
+              </select>
+            </div>
+          </div>
+
+          <div id="up-custom-fields-grid" style="display:grid;grid-template-columns:repeat(auto-fit, minmax(250px, 1fr));gap:16px;"></div>
+
+          <div data-field-scope="photo" data-field-key="caption">
+            <label class="meta-label" for="up-caption">Caption *</label>
+            <textarea id="up-caption" rows="3" class="textarea-control" placeholder="Caption" required></textarea>
+          </div>
+
+          <div data-field-scope="photo" data-field-key="tags">
+            <label class="meta-label" for="up-tags">Tags (comma-separated)</label>
+            <input id="up-tags" class="input-control" placeholder="Tags" oninput="renderTagBuilder('up')" />
+            <div id="up-tag-builder" style="display:flex;flex-direction:column;gap:8px;margin-top:8px;">
+              <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+                <input
+                  id="up-add-tag-input"
+                  class="input-control"
+                  style="flex:1;min-width:180px;"
+                  placeholder="Add tag (e.g. Exercise, Social, Parade Ground)..."
+                  onkeydown="if(event.key==='Enter'){event.preventDefault();addTagOption('up');}"
+                />
+                <button type="button" id="up-add-tag-btn" class="btn-outline" onclick="addTagOption('up')">
+                  <span class="material-symbols-outlined" style="font-size:16px;">add</span>
+                  <span>Add Tag</span>
+                </button>
+              </div>
+              <div id="up-tag-chips" style="display:flex;gap:6px;flex-wrap:wrap;"></div>
+              <div id="up-suggested-tags" style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;"></div>
+            </div>
+          </div>
+          </div>
+
+          <!-- NAMED ROLL SECTION: INDIVIDUAL CELLS FOR EACH NAME + STAFF/STUDENT TAG BELOW EACH NAME -->
+          <div class="form-section-panel" style="background:var(--bg-low);">
+            <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
+              <div>
+                <h3 class="font-serif" style="font-size:19px;">Named Roll</h3>
+              </div>
+              <div class="layout-toggle-group" role="group" aria-label="Named Roll Entry Layout">
+                <button type="button" id="roll-mode-row" class="layout-toggle-btn active" onclick="setNamedRollLayout('row')">
+                  <span class="material-symbols-outlined" style="font-size:16px;">view_agenda</span>
+                  <span>Row-wise</span>
+                </button>
+                <button type="button" id="roll-mode-col" class="layout-toggle-btn" onclick="setNamedRollLayout('column')">
+                  <span class="material-symbols-outlined" style="font-size:16px;">view_column</span>
+                  <span>Column-wise</span>
+                </button>
+              </div>
+            </div>
+
+            <div id="up-named-roll-container" class="roll-layout-row"></div>
+          </div>
+
+          <div style="display:flex;align-items:center;gap:14px;">
+            <button type="submit" class="btn-primary">
+              <span class="material-symbols-outlined" style="font-size:18px;">cloud_upload</span>
+              <span>Save Photograph</span>
+            </button>
+            <span id="upload-feedback" class="font-mono" style="font-size:13px;color:var(--success);"></span>
+          </div>
+        </div>
+        </form>
+
+        <!-- STAFF / ADMIN DOCUMENT UPLOAD WORKFLOWS (Relocated cleanly out of Public Knowledge Reader) -->
+        <div id="up-docs-stage" class="upload-form-band" style="display:none;">
+          <!-- SINGLE DOCUMENT UPLOAD & OFFLINE EXTRACTION PANEL -->
+          <div id="docs-upload-card" class="archival-card" style="padding:22px;gap:16px;display:none;">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;">
+              <div>
+                <div class="kicker">SINGLE DOCUMENT UPLOAD</div>
+                <h2 class="font-serif" style="font-size:24px;">Upload &amp; Extract Knowledge Document</h2>
+              </div>
+              <button type="button" class="btn-outline" onclick="switchView('docs')">View Knowledge Archive</button>
+            </div>
+
+            <form id="doc-upload-form" onsubmit="submitDocUpload(event)" style="display:flex;flex-direction:column;gap:14px;">
+              <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;padding:14px;border:1px dashed var(--outline);border-radius:10px;background:#F7FAF5;">
+                <input
+                  type="file"
+                  id="doc-up-file"
+                  accept=".pdf,.docx,.doc,.odt,.rtf,.pptx,.xlsx,.txt,.md,.csv"
+                  onchange="handleDocFilePicked(event)"
+                />
+                <span id="doc-up-ai-status" class="font-mono" style="font-size:12px;color:var(--secondary);">
+                  Supports PDF (including scanned OCR), Word (.docx/.doc/.odt/.rtf), PowerPoint (.pptx), Excel (.xlsx), TXT, MD, CSV
+                </span>
+              </div>
+
+              <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;">
+                <div>
+                  <label class="meta-label" for="doc-up-title">Document Title *</label>
+                  <input id="doc-up-title" class="input-control" placeholder="Document title" required />
+                </div>
+                <div>
+                  <label class="meta-label" for="doc-up-type">Topic / Document Type</label>
+                  <select id="doc-up-type" class="select-control">
+                    <option value="Handbook / Manual">Handbook / Manual</option>
+                    <option value="SOP / Standing Order">SOP / Standing Order</option>
+                    <option value="Lecture Presentation (PPT)">Lecture Presentation (PPT)</option>
+                    <option value="Course Syllabus / Precis">Course Syllabus / Precis</option>
+                    <option value="Research Paper / Article">Research Paper / Article</option>
+                    <option value="Spreadsheet / Roster">Spreadsheet / Roster</option>
+                    <option value="Circular / Notice">Circular / Notice</option>
+                  </select>
+                </div>
+                <div>
+                  <label class="meta-label" for="doc-up-visibility">Access Visibility</label>
+                  <select id="doc-up-visibility" class="select-control">
+                    <option value="public">Public (Visible on Kiosk &amp; Staff)</option>
+                    <option value="staff_only">Staff Only (Blocked from Public Kiosk)</option>
+                  </select>
+                </div>
+                <div>
+                  <label class="meta-label" for="doc-up-author">Author / Issuing Office</label>
+                  <input id="doc-up-author" class="input-control" placeholder="Issuing wing or author" />
+                </div>
+                <div>
+                  <label class="meta-label" for="doc-up-wing">Wing / Faculty</label>
+                  <select id="doc-up-wing" class="select-control"></select>
+                </div>
+                <div>
+                  <label class="meta-label" for="doc-up-course">Course</label>
+                  <input id="doc-up-course" class="input-control" placeholder="Course name (optional)" />
+                </div>
+                <div>
+                  <label class="meta-label" for="doc-up-batch">Batch</label>
+                  <input id="doc-up-batch" class="input-control" placeholder="Batch number (optional)" />
+                </div>
+                <div>
+                  <label class="meta-label" for="doc-up-date">Date</label>
+                  <input id="doc-up-date" type="date" class="input-control" onchange="syncDocDateFields()" />
+                </div>
+                <div>
+                  <label class="meta-label" for="doc-up-year">Year</label>
+                  <input id="doc-up-year" type="number" class="input-control" value="2025" min="1940" max="2099" />
+                </div>
+                <div>
+                  <label class="meta-label" for="doc-up-month">Month (Used for Filename)</label>
+                  <select id="doc-up-month" class="select-control">
+                    <option value="">Select Month...</option>
+                    <option value="January">January</option>
+                    <option value="February">February</option>
+                    <option value="March">March</option>
+                    <option value="April">April</option>
+                    <option value="May">May</option>
+                    <option value="June">June</option>
+                    <option value="July">July</option>
+                    <option value="August">August</option>
+                    <option value="September">September</option>
+                    <option value="October">October</option>
+                    <option value="November">November</option>
+                    <option value="December">December</option>
+                  </select>
+                </div>
+              </div>
+
+              <div>
+                <label class="meta-label" for="doc-up-summary">Summary / Abstract</label>
+                <textarea id="doc-up-summary" rows="2" class="textarea-control" placeholder="Short summary auto-filled by offline LLM..."></textarea>
+              </div>
+
+              <div>
+                <label class="meta-label" for="doc-up-tags">Tags (Comma-separated — First Tag + Month becomes Filename)</label>
+                <input id="doc-up-tags" class="input-control" placeholder="e.g. Course Handbook, Signal Wing" />
+              </div>
+
+              <div style="display:flex;justify-content:flex-end;align-items:center;gap:12px;flex-wrap:wrap;">
+                <span id="doc-up-feedback" class="font-mono" style="font-size:12px;"></span>
+                <button type="submit" id="doc-up-save-btn" class="btn-primary">
+                  <span class="material-symbols-outlined" style="font-size:17px;">save</span>
+                  <span>Save Document &amp; Index Chunks</span>
+                </button>
+              </div>
+            </form>
+          </div>
+
+          <!-- BULK DOCUMENT UPLOAD PANEL -->
+          <div id="docs-bulk-card" class="archival-card" style="padding:22px;gap:14px;display:none;">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;">
+              <div>
+                <div class="kicker">BULK DOCUMENT UPLOAD</div>
+                <h2 class="font-serif" style="font-size:24px;">Batch Extract, Tag+Month Rename &amp; Index</h2>
+              </div>
+              <button type="button" class="btn-outline" onclick="switchView('docs')">View Knowledge Archive</button>
+            </div>
+            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;align-items:end;">
+              <div>
+                <label class="meta-label" for="doc-bulk-files">Select Multiple Documents *</label>
+                <input id="doc-bulk-files" type="file" multiple accept=".pdf,.docx,.doc,.odt,.rtf,.pptx,.xlsx,.txt,.md,.csv" class="input-control" />
+              </div>
+              <div>
+                <label class="meta-label" for="doc-bulk-vis">Default Visibility</label>
+                <select id="doc-bulk-vis" class="select-control">
+                  <option value="public">Public (Kiosk &amp; Staff)</option>
+                  <option value="staff_only">Staff Only</option>
+                </select>
+              </div>
+              <button type="button" id="doc-bulk-start-btn" class="btn-primary" onclick="runBulkDocUpload()">
+                <span class="material-symbols-outlined" style="font-size:17px;">play_arrow</span>
+                <span>Start Bulk Extraction &amp; Save</span>
+              </button>
+            </div>
+            <div id="doc-bulk-progress" style="display:flex;flex-direction:column;gap:8px;"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+

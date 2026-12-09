@@ -1,0 +1,95 @@
+    <section id="view-taxonomy" class="view-panel">
+      <div class="interior-page">
+        <div class="page-header">
+          <div>
+            <h1 class="font-serif" style="font-size:32px;">Categories &amp; Tags</h1>
+          </div>
+        </div>
+
+        <div class="two-col-grid">
+          <!-- Photo Categories Column -->
+          <div style="display:flex;flex-direction:column;gap:16px;">
+            <div class="archival-card" style="padding:20px;gap:14px;">
+              <h2 class="font-serif" style="font-size:22px;">New Category</h2>
+              <form onsubmit="createCategory(event)" style="display:flex;flex-direction:column;gap:12px;">
+                <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+                  <div>
+                    <label class="meta-label" for="cat-name">Category Name *</label>
+                    <input id="cat-name" class="input-control" placeholder="Category name" required />
+                  </div>
+                  <div>
+                    <label class="meta-label" for="cat-code">Code *</label>
+                    <input id="cat-code" class="input-control" placeholder="Category code" required />
+                  </div>
+                </div>
+                <div>
+                  <label class="meta-label" for="cat-wing">Primary Wing</label>
+                  <select id="cat-wing" class="select-control">
+                    <option value="Signal Wing">Signal Wing</option>
+                    <option value="Faculty of Telecom">Faculty of Telecom</option>
+                    <option value="Parade Ground">Parade Ground</option>
+                    <option value="Combat Wing">Combat Wing</option>
+                  </select>
+                </div>
+                <div>
+                  <label class="meta-label" for="cat-desc">Description</label>
+                  <input id="cat-desc" class="input-control" placeholder="Brief description of photos in this category" />
+                </div>
+                <div style="display:flex;align-items:center;gap:10px;">
+                  <button type="submit" class="btn-primary">Add Category</button>
+                  <span id="cat-feedback" class="font-mono" style="font-size:12px;color:var(--success);"></span>
+                </div>
+              </form>
+            </div>
+
+            <div class="archival-card" style="padding:20px;gap:12px;">
+              <div class="kicker">EXISTING CATEGORIES</div>
+              <div id="categories-list" style="display:flex;flex-direction:column;gap:10px;"></div>
+            </div>
+          </div>
+
+          <!-- Controlled Tags Column -->
+          <div style="display:flex;flex-direction:column;gap:16px;">
+            <div class="archival-card" style="padding:20px;gap:14px;">
+              <h2 class="font-serif" style="font-size:22px;">New Tag</h2>
+              <form onsubmit="createTag(event)" style="display:flex;flex-direction:column;gap:12px;">
+                <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+                  <div>
+                    <label class="meta-label" for="tag-label">Tag / Option Label *</label>
+                    <input id="tag-label" class="input-control" placeholder="Tag label" required />
+                  </div>
+                  <div>
+                    <label class="meta-label" for="tag-group">Tag Group / Category</label>
+                    <select id="tag-group" class="select-control"></select>
+                  </div>
+                </div>
+                <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+                  <div>
+                    <label class="meta-label" for="tag-applies-role">Applies To Role (Optional)</label>
+                    <select id="tag-applies-role" class="select-control">
+                      <option value="">All Roles</option>
+                      <option value="Staff">Staff Only</option>
+                      <option value="Student">Student Only</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label class="meta-label" for="tag-synonyms">Synonyms (Comma-separated)</label>
+                    <input id="tag-synonyms" class="input-control" placeholder="Synonyms" />
+                  </div>
+                </div>
+                <div style="display:flex;align-items:center;gap:10px;">
+                  <button type="submit" class="btn-primary">Add Tag / Option</button>
+                  <span id="tag-feedback" class="font-mono" style="font-size:12px;color:var(--success);"></span>
+                </div>
+              </form>
+            </div>
+
+            <div class="archival-card" style="padding:20px;gap:12px;">
+              <div class="kicker">EXISTING CONTROLLED TAGS</div>
+              <div id="tags-list" style="display:flex;flex-direction:column;gap:10px;"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+

@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MCTE Mhow Campus Photo Archive — Django {{ django_version }}</title>
+  <link rel="stylesheet" href="/src/assets/fonts/local-fonts.css" />
+  <link rel="stylesheet" href="/static/archive/portal.css" />
+</head>
+<body>
+  {% include "archive/partials/login_modal.html" %}
+
+  {% include "archive/partials/kiosk_rail.html" %}
+
+  <main class="kiosk-stage">
+    {% include "archive/partials/view_carousel.html" %}
+    {% include "archive/partials/view_archive.html" %}
+    {% include "archive/partials/view_docs.html" %}
+    {% include "archive/partials/view_upload.html" %}
+    {% include "archive/partials/view_manage.html" %}
+    {% include "archive/partials/view_taxonomy.html" %}
+    {% include "archive/partials/view_users.html" %}
+    {% include "archive/partials/view_schema.html" %}
+    {% include "archive/partials/view_ai.html" %}
+    {% include "archive/partials/modals.html" %}
+  </main>
+
+  <script id="django-bootstrap-data" type="application/json">{{ bootstrap_json|safe }}</script>
+  <script src="/static/archive/js/core.js"></script>
+  <script src="/static/archive/js/photos.js"></script>
+  <script src="/static/archive/js/taxonomy_admin.js"></script>
+  <script src="/static/archive/js/ai_faces.js"></script>
+  <script src="/static/archive/js/docs.js"></script>
+  <script src="/static/archive/js/manage.js"></script>
+  <script src="/static/archive/js/init.js"></script>
+</body>
+</html>

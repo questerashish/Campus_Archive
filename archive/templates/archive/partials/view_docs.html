@@ -1,0 +1,133 @@
+    <section id="view-docs" class="view-panel" aria-label="Knowledge and Document Archive">
+      <div class="interior-page">
+        <div class="page-header">
+          <div>
+            <div class="kicker">MCTE MHOW KNOWLEDGE REPOSITORY • ARTICLES &amp; PUBLICATIONS</div>
+            <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
+              <h1 class="font-serif" style="font-size:32px;">Knowledge &amp; Document Archive</h1>
+              <span class="tag-chip" id="docs-count-badge">{{ documents|length|default:0 }} Documents</span>
+            </div>
+          </div>
+          <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
+            <button type="button" id="docs-toolbar-toggle-btn" class="btn-outline" aria-expanded="true" aria-controls="docs-toolbar-collapse" onclick="toggleDocsToolbar()">
+              <span class="material-symbols-outlined" style="font-size:17px;">view_sidebar</span>
+              <span id="docs-toolbar-toggle-label">Hide Filter Sidebar</span>
+            </button>
+            <button type="button" id="docs-filters-toggle-btn" class="btn-outline" aria-expanded="false" onclick="toggleDocsFilters()">
+              <span class="material-symbols-outlined" style="font-size:17px;">tune</span>
+              <span id="docs-filters-toggle-label">More Filters</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="docs-layout">
+          <!-- LEFT FILTER SIDEBAR: Search, Topic-wise, Tag-wise, Wing, Month, Year -->
+          <aside id="docs-toolbar-collapse" class="docs-sidebar-panel archival-card docs-toolbar-collapse" aria-label="Knowledge Archive Sidebar Filters">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;border-bottom:1px solid var(--outline-soft);padding-bottom:10px;">
+              <span class="meta-label" style="margin:0;">Filter Publications</span>
+              <button type="button" class="btn-outline" style="padding:5px 10px;font-size:12px;min-height:0;" onclick="clearDocsFilters()">Reset All</button>
+            </div>
+
+            <div style="display:flex;flex-direction:column;gap:8px;">
+              <label class="meta-label" for="docs-search-input" style="margin:0;">Keyword / Content Search</label>
+              <input
+                id="docs-search-input"
+                class="input-control"
+                placeholder="Search titles, tags, or inside PDF/Word/PPT..."
+                oninput="scheduleDocsSearch()"
+                onkeydown="if(event.key==='Enter'){event.preventDefault();runDocsSearch();}"
+              />
+              <button type="button" class="btn-primary" style="width:100%;justify-content:center;" onclick="runDocsSearch()">
+                <span class="material-symbols-outlined" style="font-size:17px;">search</span>
+                <span>Search Knowledge</span>
+              </button>
+            </div>
+
+            <!-- TOPIC-WISE SIDEBAR FILTERS -->
+            <div class="docs-sidebar-section">
+              <span class="meta-label" style="margin:0;">Topics</span>
+              <div id="docs-topic-pills" class="docs-topic-pills docs-sidebar-pills" role="tablist" aria-label="Filter by Topic"></div>
+            </div>
+
+            <!-- TAG-WISE SIDEBAR FILTERS -->
+            <div class="docs-sidebar-section">
+              <span class="meta-label" style="margin:0;">Tags</span>
+              <div id="docs-tag-pills" class="docs-tag-pills" role="group" aria-label="Filter by Tag"></div>
+            </div>
+
+            <!-- COLLAPSIBLE EXTRA SIDEBAR FILTERS -->
+            <div id="docs-filters-collapse" class="filters-collapsible" style="margin-top:0;">
+              <div class="docs-sidebar-extra-filters">
+                <div>
+                  <label class="meta-label" for="docs-filter-type">Topic / Document Type</label>
+                  <select id="docs-filter-type" class="select-control" onchange="runDocsSearch()">
+                    <option value="">All Topics</option>
+                    <option value="Handbook / Manual">Handbook / Manual</option>
+                    <option value="SOP / Standing Order">SOP / Standing Order</option>
+                    <option value="Lecture Presentation (PPT)">Lecture Presentation (PPT)</option>
+                    <option value="Course Syllabus / Precis">Course Syllabus / Precis</option>
+                    <option value="Research Paper / Article">Research Paper / Article</option>
+                    <option value="Spreadsheet / Roster">Spreadsheet / Roster</option>
+                    <option value="Circular / Notice">Circular / Notice</option>
+                  </select>
+                </div>
+                <div>
+                  <label class="meta-label" for="docs-filter-wing">Wing / Faculty</label>
+                  <select id="docs-filter-wing" class="select-control" onchange="runDocsSearch()">
+                    <option value="">All Wings</option>
+                  </select>
+                </div>
+                <div>
+                  <label class="meta-label" for="docs-filter-month">Month</label>
+                  <select id="docs-filter-month" class="select-control" onchange="runDocsSearch()">
+                    <option value="">All Months</option>
+                    <option value="January">January</option>
+                    <option value="February">February</option>
+                    <option value="March">March</option>
+                    <option value="April">April</option>
+                    <option value="May">May</option>
+                    <option value="June">June</option>
+                    <option value="July">July</option>
+                    <option value="August">August</option>
+                    <option value="September">September</option>
+                    <option value="October">October</option>
+                    <option value="November">November</option>
+                    <option value="December">December</option>
+                  </select>
+                </div>
+                <div>
+                  <label class="meta-label" for="docs-filter-year">Year</label>
+                  <select id="docs-filter-year" class="select-control" onchange="runDocsSearch()">
+                    <option value="">All Years</option>
+                  </select>
+                </div>
+                <div>
+                  <label class="meta-label" for="docs-filter-tag">Tag</label>
+                  <select id="docs-filter-tag" class="select-control" onchange="runDocsSearch()">
+                    <option value="">All Tags</option>
+                  </select>
+                </div>
+                <div id="docs-filter-vis-wrap" style="{% if not authenticated %}display:none;{% endif %}">
+                  <label class="meta-label" for="docs-filter-vis">Visibility</label>
+                  <select id="docs-filter-vis" class="select-control" onchange="runDocsSearch()">
+                    <option value="">All Access Levels</option>
+                    <option value="public">Public (Kiosk &amp; Staff)</option>
+                    <option value="staff_only">Staff Only</option>
+                  </select>
+                </div>
+              </div>
+            </div>
+          </aside>
+
+          <!-- RIGHT MAIN FEED: All Available Documents Visible by Default -->
+          <div class="docs-main-feed">
+            <div class="docs-feed-status-bar">
+              <div id="docs-search-status" class="font-mono" style="font-size:12px;color:var(--text-muted);">
+                Showing all available Knowledge Archive publications.
+              </div>
+            </div>
+            <div id="docs-grid" class="docs-blog-grid"></div>
+          </div>
+        </div>
+      </div>
+    </section>

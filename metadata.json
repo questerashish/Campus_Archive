@@ -1,0 +1,6 @@
+{
+  "name": "MCTE Mhow Campus Photo Archive",
+  "description": "Interactive archival photography kiosk and course heritage directory for the Military College of Telecommunication Engineering, Mhow (1946–2026).",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

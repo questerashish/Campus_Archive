@@ -1,0 +1,456 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Photo Detail &amp; Metadata — MCTE Mhow Campus Photo Archive</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config" data-stitch-original-src="13d36d330b15444a===../../tailwind.config.js">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'accent': '#C77D1F',
+        'success': '#2E6B3E',
+        'warning': '#B36A00',
+        'light-primary': '#1A2819',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#2F3E2E',
+        'light-on-primary-container': '#E4F6DF',
+        'light-secondary': '#895100',
+        'light-on-secondary': '#FFFFFF',
+        'light-secondary-container': '#FFDCBC',
+        'light-on-secondary-container': '#492900',
+        'light-tertiary': '#341E25',
+        'light-on-tertiary': '#FFFFFF',
+        'light-tertiary-container': '#4C333A',
+        'light-on-tertiary-container': '#FFD9E2',
+        'light-error': '#BA1A1A',
+        'light-on-error': '#FFFFFF',
+        'light-error-container': '#FFDAD6',
+        'light-on-error-container': '#93000A',
+        'light-background': '#F8FAF7',
+        'light-on-background': '#191C1B',
+        'light-surface': '#F8FAF7',
+        'light-surface-dim': '#D8DBD8',
+        'light-surface-bright': '#F8FAF7',
+        'light-surface-container-lowest': '#FFFFFF',
+        'light-surface-container-low': '#F2F4F1',
+        'light-surface-container': '#ECEEEB',
+        'light-surface-container-high': '#E7E9E6',
+        'light-surface-container-highest': '#E1E3E0',
+        'light-on-surface': '#191C1B',
+        'light-surface-variant': '#E0E4DB',
+        'light-on-surface-variant': '#444842',
+        'light-outline': '#747871',
+        'light-outline-variant': '#C4C8C0',
+        'light-inverse-surface': '#2E312F',
+        'light-inverse-on-surface': '#EFF1EE',
+        'light-inverse-primary': '#BACBB6',
+        'dark-primary': '#BACBB6',
+        'dark-on-primary': '#253425',
+        'dark-primary-container': '#2F3E2E',
+        'dark-on-primary-container': '#E4F6DF',
+        'dark-secondary': '#FFB86C',
+        'dark-on-secondary': '#492900',
+        'dark-secondary-container': '#CA8022',
+        'dark-on-secondary-container': '#2A2A2A',
+        'dark-tertiary': '#E2BDC6',
+        'dark-on-tertiary': '#422A30',
+        'dark-tertiary-container': '#4C333A',
+        'dark-on-tertiary-container': '#FFD9E2',
+        'dark-error': '#FFB4AB',
+        'dark-on-error': '#690005',
+        'dark-error-container': '#93000A',
+        'dark-on-error-container': '#FFDAD6',
+        'dark-background': '#111413',
+        'dark-on-background': '#E1E3E0',
+        'dark-surface': '#111413',
+        'dark-surface-dim': '#111413',
+        'dark-surface-bright': '#373A38',
+        'dark-surface-container-lowest': '#0C0F0E',
+        'dark-surface-container-low': '#191C1B',
+        'dark-surface-container': '#1D201F',
+        'dark-surface-container-high': '#272B29',
+        'dark-surface-container-highest': '#323534',
+        'dark-on-surface': '#E1E3E0',
+        'dark-surface-variant': '#444842',
+        'dark-on-surface-variant': '#C4C8C0',
+        'dark-outline': '#8E928B',
+        'dark-outline-variant': '#444842',
+        'dark-inverse-surface': '#E1E3E0',
+        'dark-inverse-on-surface': '#2E312F',
+        'dark-inverse-primary': '#536351',
+      },
+      borderRadius: {
+        'sm': '4px',
+        'DEFAULT': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '24px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '16px',
+        'gutter-lg': '24px',
+        'gutter-xl': '32px',
+        'section': '40px',
+        'page-margin': '32px',
+      },
+      fontFamily: {
+        'display': ['"Playfair Display"', 'sans-serif'],
+        'headline': ['"Playfair Display"', 'sans-serif'],
+        'title': ['"Albert Sans"', 'sans-serif'],
+        'body': ['"Albert Sans"', 'sans-serif'],
+        'label': ['"Albert Sans"', 'sans-serif'],
+        'mono': ['"Spline Sans Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['44px', { lineHeight: '52px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-lg-mobile': ['32px', { lineHeight: '40px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-lg': ['32px', { lineHeight: '40px', letterSpacing: '-0.25px', fontWeight: '600' }],
+        'headline-md': ['24px', { lineHeight: '32px', letterSpacing: '0px', fontWeight: '600' }],
+        'title-lg': ['20px', { lineHeight: '28px', letterSpacing: '0px', fontWeight: '600' }],
+        'title-md': ['16px', { lineHeight: '24px', letterSpacing: '0.1px', fontWeight: '600' }],
+        'body-lg': ['18px', { lineHeight: '28px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['15px', { lineHeight: '22px', letterSpacing: '0.1px', fontWeight: '400' }],
+        'label-lg': ['15px', { lineHeight: '20px', letterSpacing: '0.2px', fontWeight: '600' }],
+        'label-md': ['13px', { lineHeight: '18px', letterSpacing: '0.25px', fontWeight: '600' }],
+        'label-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.3px', fontWeight: '500' }],
+        'mono-md': ['13px', { lineHeight: '18px', letterSpacing: '0.2px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '100ms',
+        'surface-enter': '220ms',
+        'surface-exit': '150ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Albert+Sans:wght@400;500;600;700&amp;family=Playfair+Display:wght@600;700&amp;family=Spline+Sans+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>.material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }</style>
+</head>
+<body class="bg-light-surface text-light-on-surface font-body antialiased">
+  <div class="min-h-screen flex bg-light-surface">
+    <!-- Persistent Left Kiosk Touch Rail -->
+    <aside class="w-28 min-h-screen shrink-0 bg-light-surface-container-low border-r border-light-outline-variant flex flex-col items-center justify-between py-gutter-lg px-gutter-sm">
+      <div class="flex flex-col items-center gap-gutter-lg w-full">
+        <div class="flex flex-col items-center gap-gutter-xs pb-gutter-md border-b border-light-outline-variant w-full">
+          <div class="w-12 h-12 rounded-lg bg-light-primary text-light-on-primary flex items-center justify-center">
+            <span class="material-symbols-outlined text-title-lg" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">account_balance</span>
+          </div>
+          <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface text-center">MCTE Mhow</span>
+        </div>
+
+        <nav aria-label="Kiosk primary navigation" class="flex flex-col gap-gutter-sm w-full">
+          <a href="../archive-gallery/ArchiveGallery.html" class="flex flex-col items-center justify-center gap-gutter-xs min-h-16 py-3 px-2 rounded-lg text-light-on-surface-variant hover:bg-light-surface-container-high transition-colors duration-state-change ease-state-change">
+            <span class="material-symbols-outlined text-headline-md" aria-hidden="true">photo_library</span>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm text-center">Archive</span>
+          </a>
+          <a href="../courses-events/CoursesEventsDirectory.html" class="flex flex-col items-center justify-center gap-gutter-xs min-h-16 py-3 px-2 rounded-lg text-light-on-surface-variant hover:bg-light-surface-container-high transition-colors duration-state-change ease-state-change">
+            <span class="material-symbols-outlined text-headline-md" aria-hidden="true">school</span>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm text-center">Courses</span>
+          </a>
+          <a href="../photo-detail/PhotoDetail.html" aria-current="page" class="flex flex-col items-center justify-center gap-gutter-xs min-h-16 py-3 px-2 rounded-lg bg-light-primary text-light-on-primary transition-colors duration-state-change ease-state-change">
+            <span class="material-symbols-outlined text-headline-md" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">loupe</span>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm text-center">Inspect</span>
+          </a>
+          <a href="../archivist-upload/ArchivistUpload.html" class="flex flex-col items-center justify-center gap-gutter-xs min-h-16 py-3 px-2 rounded-lg text-light-on-surface-variant hover:bg-light-surface-container-high transition-colors duration-state-change ease-state-change">
+            <span class="material-symbols-outlined text-headline-md" aria-hidden="true">upload_file</span>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm text-center">Catalog</span>
+          </a>
+        </nav>
+      </div>
+
+      <div class="flex flex-col items-center gap-gutter-xs pt-gutter-md border-t border-light-outline-variant w-full">
+        <span data-design-text-token="mono-md" class="font-mono text-mono-md text-light-on-surface-variant tabular-nums">1946–2026</span>
+        <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant">Kiosk 04</span>
+      </div>
+    </aside>
+
+    <!-- Main Kiosk Canvas -->
+    <main class="flex-1 min-w-0 p-page-margin flex flex-col gap-gutter-lg">
+      <!-- Contextual Detail Header -->
+      <header class="flex flex-wrap items-center justify-between gap-gutter-md pb-gutter-md border-b border-light-outline-variant">
+        <div class="flex items-center gap-gutter-md">
+          <a href="../archive-gallery/ArchiveGallery.html" class="inline-flex items-center gap-gutter-xs min-h-12 px-4 py-2 rounded-md bg-light-surface-container-high text-light-on-surface border border-light-outline-variant font-label text-label-lg hover:bg-light-surface-container-highest">
+            <span class="material-symbols-outlined text-title-lg" aria-hidden="true">arrow_back</span>
+            <span data-design-text-token="label-lg">Back to Gallery</span>
+          </a>
+          <div class="flex flex-col">
+            <span data-design-text-token="mono-md" class="font-mono text-mono-md text-light-secondary tabular-nums">ACCESSION ID: MCTE-1984-048</span>
+            <h1 data-design-text-token="headline-md" class="font-headline text-headline-md text-light-on-surface">Degree Engineering Course 48 — Group Portrait</h1>
+          </div>
+        </div>
+
+        <!-- COMPONENT: button-with-icon -->
+        <button id="print-slip-btn" data-component-id="button-with-icon" data-component-type="button" data-component-variant="with-icon" type="button" class="inline-flex items-center justify-center gap-gutter-sm min-h-12 px-6 py-3 rounded-md bg-light-primary text-light-on-primary font-label text-label-lg transition-colors duration-state-change ease-state-change hover:bg-light-primary-container">
+          <span class="material-symbols-outlined text-title-lg" aria-hidden="true">qr_code_2</span>
+          <span data-design-text-token="label-lg">Get Kiosk QR Slip</span>
+        </button>
+      </header>
+
+      <!-- Two-Column Inspection Layout -->
+      <div class="grid grid-cols-12 gap-gutter-xl items-start">
+        <!-- Left: Archival Plate Viewer -->
+        <section aria-label="Photograph plate viewer" class="col-span-7 flex flex-col gap-gutter-md">
+          <div class="rounded-lg bg-light-surface-container-lowest border border-light-outline-variant p-gutter-md shadow-sm flex flex-col gap-gutter-md">
+            <div class="overflow-hidden rounded-md bg-light-surface-container-high">
+              <img id="detail-plate-img" src="https://lh3.googleusercontent.com/aida/ALJJyrBMXMCs-VKGfcTQv55PjkbX4Xel0sI59dypolUxoulBQGsjsfhvx9_ioqXiXUGVuS8_5ouuH74yhsytXloh5gjfE-4kHTgXfHhvjHO1y0flvDVCLy_imlNaSfQuz0cdZVqKYUW0H5n06sKFLDf4wba2a4jPOzjkYL0RkyvOaxy4VXHbTNGM9bDsUnoXByjwhDDvQAj2OEFNaJKwmWzBfRKlPqp944bxTQ_KxaayLWs4e-HwuQnUmZjlnbC5acIBnW8PNQ" alt="Degree Engineering Course 48 group portrait on the steps of Signal Wing, MCTE Mhow" class="w-full h-auto object-cover transition-transform duration-surface-enter ease-surface-enter" data-stitch-original-src="0593929022bda371===../../images/photo_course_group_1984.jpg">
+            </div>
+
+            <!-- Kiosk Touch Zoom Controls -->
+            <div class="flex items-center justify-between gap-gutter-md">
+              <span data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface-variant">35mm Silver Gelatin Print • 600 DPI Scan</span>
+              <div class="flex items-center gap-gutter-sm">
+                <button id="zoom-out-btn" type="button" aria-label="Reset zoom" class="inline-flex items-center justify-center min-h-12 px-4 py-2 rounded-md bg-light-surface-container-low border border-light-outline-variant text-light-on-surface font-label text-label-md hover:bg-light-surface-container-high">
+                  <span data-design-text-token="label-md">Fit Frame</span>
+                </button>
+                <button id="zoom-in-btn" type="button" aria-label="Zoom in 1.35x" class="inline-flex items-center gap-gutter-xs min-h-12 px-4 py-2 rounded-md bg-light-surface-container-low border border-light-outline-variant text-light-on-surface font-label text-label-md hover:bg-light-surface-container-high">
+                  <span class="material-symbols-outlined text-title-md" aria-hidden="true">zoom_in</span>
+                  <span data-design-text-token="label-md">Zoom 1.35x</span>
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Related Plates Strip -->
+          <div class="flex items-center gap-gutter-md">
+            <span data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface-variant shrink-0">Adjacent in Roll:</span>
+            <div class="grid grid-cols-3 gap-gutter-sm flex-1">
+              <button type="button" class="plate-thumb text-left rounded-md overflow-hidden border-2 border-light-primary bg-light-surface-container-lowest p-1" data-src="../../images/photo_course_group_1984.jpg" data-title="Degree Engineering Course 48 — Group Portrait">
+                <img src="https://lh3.googleusercontent.com/aida/ALJJyrBMXMCs-VKGfcTQv55PjkbX4Xel0sI59dypolUxoulBQGsjsfhvx9_ioqXiXUGVuS8_5ouuH74yhsytXloh5gjfE-4kHTgXfHhvjHO1y0flvDVCLy_imlNaSfQuz0cdZVqKYUW0H5n06sKFLDf4wba2a4jPOzjkYL0RkyvOaxy4VXHbTNGM9bDsUnoXByjwhDDvQAj2OEFNaJKwmWzBfRKlPqp944bxTQ_KxaayLWs4e-HwuQnUmZjlnbC5acIBnW8PNQ" alt="Roll frame 1" class="w-full h-20 object-cover rounded-sm" data-stitch-original-src="0593929022bda371===../../images/photo_course_group_1984.jpg">
+              </button>
+              <button type="button" class="plate-thumb text-left rounded-md overflow-hidden border border-light-outline-variant bg-light-surface-container-lowest p-1 hover:border-light-primary" data-src="../../images/photo_telecom_lab_1992.jpg" data-title="Telecommunication Lab Demonstration">
+                <img src="https://lh3.googleusercontent.com/aida/ALJJyrArxHUpfOcuJz1MbJUJGAOGzhKhNMfXqftfyln7hReJpJGcbKU_6p9j8HfbefrlA5wAu48VgIwBExcgENW73Mu1ReTPN2yGraY5zrFV9D14PgMHB67tt92MZ6L_kaubD52oAnPAoVjXCUSnLAphpE03TrVfvXCDgn_yJelQo_6J8fTkkr9cLAChWdzwJp88byjGqNGDj3j5S_3E9BsS9Kp--fbFW8TH2GfNqgayiT-xJyleMnKyb1Pq0dimt4CgzSQJ" alt="Roll frame 2" class="w-full h-20 object-cover rounded-sm" data-stitch-original-src="2ca24cd468b9a6e2===../../images/photo_telecom_lab_1992.jpg">
+              </button>
+              <button type="button" class="plate-thumb text-left rounded-md overflow-hidden border border-light-outline-variant bg-light-surface-container-lowest p-1 hover:border-light-primary" data-src="../../images/hero_signal_wing_parade.jpg" data-title="Commandant&#39;s Parade Inspection">
+                <img src="https://lh3.googleusercontent.com/aida/ALJJyrDcokdTz3p233D9Zy-ifRDjPuwRZSHXDApudwVx-GC_oTQLjfN-ni2FD7ZaIokhhb6Jg_EV_BR4Vbe3-LrTSd39IF10W9GjOyDQXaIt19g9rRfX4xFfCZ8UImvKHsMEeZrEbiP0R7EzvChXPB85dXIKwKBbTzgFloguLLVE5tIgID0QsmghPuFld8sw-KVEMccQT-pAlcJ4qGO_-5tx1lVjlXJRAD-7sfRSiCc4SAN-0JdPjy7eD2_sKTJwfnRtgrZZng" alt="Roll frame 3" class="w-full h-20 object-cover rounded-sm" data-stitch-original-src="24c6323019bd3963===../../images/hero_signal_wing_parade.jpg">
+              </button>
+            </div>
+          </div>
+        </section>
+
+        <!-- Right: Modular Archival Dossier -->
+        <div class="col-span-5 flex flex-col gap-gutter-lg">
+          <!-- Module 1: Provenance & Metadata -->
+          <section aria-label="Archival provenance and metadata" class="rounded-lg bg-light-surface-container-lowest border border-light-outline-variant p-gutter-lg shadow-sm flex flex-col gap-gutter-md">
+            <div class="flex flex-col gap-gutter-xs">
+              <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-secondary">Archival Provenance</span>
+              <p data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface text-pretty">
+                Graduating officers and instructional staff of the 48th Degree Engineering Course assembled on the sandstone steps of the Main Signal Wing following the autumn inspection.
+              </p>
+            </div>
+
+            <dl class="grid grid-cols-2 gap-gutter-md pt-gutter-md border-t border-light-outline-variant">
+              <div class="flex flex-col gap-gutter-xs">
+                <dt data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant">Date Recorded</dt>
+                <dd data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface tabular-nums">14 Nov 1984</dd>
+              </div>
+              <div class="flex flex-col gap-gutter-xs">
+                <dt data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant">Wing / Faculty</dt>
+                <dd data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface">Signal Wing</dd>
+              </div>
+              <div class="flex flex-col gap-gutter-xs">
+                <dt data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant">Course Designation</dt>
+                <dd data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface">DE-48 Batch</dd>
+              </div>
+              <div class="flex flex-col gap-gutter-xs">
+                <dt data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant">Location</dt>
+                <dd data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface">Mhow, MP</dd>
+              </div>
+              <div class="flex flex-col gap-gutter-xs">
+                <dt data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant">Photographer</dt>
+                <dd data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface">MCTE Photo Cell</dd>
+              </div>
+              <div class="flex flex-col gap-gutter-xs">
+                <dt data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant">Cabinet Drawer</dt>
+                <dd data-design-text-token="mono-md" class="font-mono text-mono-md text-light-on-surface tabular-nums">LIB-B04-D12</dd>
+              </div>
+            </dl>
+          </section>
+
+          <!-- Module 2: Named Subjects (Left to Right) -->
+          <section aria-label="Named subjects left to right" class="rounded-lg bg-light-surface-container-lowest border border-light-outline-variant p-gutter-lg shadow-sm flex flex-col gap-gutter-md">
+            <div class="flex items-center justify-between gap-gutter-sm">
+              <div class="flex flex-col gap-gutter-xs">
+                <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-secondary">Named Roll • Left to Right</span>
+                <h2 data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface">Officers &amp; Faculty</h2>
+              </div>
+              <span data-design-text-token="mono-md" class="font-mono text-mono-md px-3 py-1 rounded-full bg-light-surface-container-low border border-light-outline-variant text-light-on-surface-variant">L → R</span>
+            </div>
+
+            <!-- Row Selector Tabs -->
+            <div role="tablist" aria-label="Photograph rows" class="grid grid-cols-3 gap-gutter-xs p-1 rounded-lg bg-light-surface-container-high">
+              <button type="button" role="tab" aria-selected="true" data-row="sitting" class="row-tab min-h-12 px-2 py-2 rounded-md bg-light-primary text-light-on-primary font-label text-label-sm">
+                <span data-design-text-token="label-sm">Sitting (Front)</span>
+              </button>
+              <button type="button" role="tab" aria-selected="false" data-row="standing1" class="row-tab min-h-12 px-2 py-2 rounded-md text-light-on-surface-variant hover:bg-light-surface-container-highest font-label text-label-sm">
+                <span data-design-text-token="label-sm">Standing 1</span>
+              </button>
+              <button type="button" role="tab" aria-selected="false" data-row="standing2" class="row-tab min-h-12 px-2 py-2 rounded-md text-light-on-surface-variant hover:bg-light-surface-container-highest font-label text-label-sm">
+                <span data-design-text-token="label-sm">Standing 2</span>
+              </button>
+            </div>
+
+            <!-- Row Lists -->
+            <ol id="row-sitting" class="row-panel grid grid-cols-2 gap-gutter-sm">
+              <li class="p-2.5 rounded-md bg-light-surface-container-low border border-light-outline-variant flex items-baseline gap-gutter-xs">
+                <span data-design-text-token="mono-md" class="font-mono text-mono-md text-light-secondary tabular-nums">1.</span>
+                <span data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface">Prof. A. M. Joshi</span>
+              </li>
+              <li class="p-2.5 rounded-md bg-light-surface-container-low border border-light-outline-variant flex items-baseline gap-gutter-xs">
+                <span data-design-text-token="mono-md" class="font-mono text-mono-md text-light-secondary tabular-nums">2.</span>
+                <span data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface">Col. S. P. Kulkarni</span>
+              </li>
+              <li class="p-2.5 rounded-md bg-light-surface-container-low border border-light-outline-variant flex items-baseline gap-gutter-xs">
+                <span data-design-text-token="mono-md" class="font-mono text-mono-md text-light-secondary tabular-nums">3.</span>
+                <span data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface">Brig. R. K. Verma</span>
+              </li>
+              <li class="p-2.5 rounded-md bg-light-surface-container-low border border-light-outline-variant flex items-baseline gap-gutter-xs">
+                <span data-design-text-token="mono-md" class="font-mono text-mono-md text-light-secondary tabular-nums">4.</span>
+                <span data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface">Maj. V. S. Rathore</span>
+              </li>
+              <li class="p-2.5 rounded-md bg-light-surface-container-low border border-light-outline-variant flex items-baseline gap-gutter-xs">
+                <span data-design-text-token="mono-md" class="font-mono text-mono-md text-light-secondary tabular-nums">5.</span>
+                <span data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface">Dr. K. N. Iyer</span>
+              </li>
+              <li class="p-2.5 rounded-md bg-light-surface-container-low border border-light-outline-variant flex items-baseline gap-gutter-xs">
+                <span data-design-text-token="mono-md" class="font-mono text-mono-md text-light-secondary tabular-nums">6.</span>
+                <span data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface">Capt. D. R. Menon</span>
+              </li>
+            </ol>
+
+            <ol id="row-standing1" class="row-panel hidden grid grid-cols-2 gap-gutter-sm">
+              <li class="p-2.5 rounded-md bg-light-surface-container-low border border-light-outline-variant flex items-baseline gap-gutter-xs">
+                <span data-design-text-token="mono-md" class="font-mono text-mono-md text-light-secondary tabular-nums">1.</span>
+                <span data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface">Lt. A. K. Deshmukh</span>
+              </li>
+              <li class="p-2.5 rounded-md bg-light-surface-container-low border border-light-outline-variant flex items-baseline gap-gutter-xs">
+                <span data-design-text-token="mono-md" class="font-mono text-mono-md text-light-secondary tabular-nums">2.</span>
+                <span data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface">Lt. R. S. Chauhan</span>
+              </li>
+              <li class="p-2.5 rounded-md bg-light-surface-container-low border border-light-outline-variant flex items-baseline gap-gutter-xs">
+                <span data-design-text-token="mono-md" class="font-mono text-mono-md text-light-secondary tabular-nums">3.</span>
+                <span data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface">Lt. P. N. Nair</span>
+              </li>
+              <li class="p-2.5 rounded-md bg-light-surface-container-low border border-light-outline-variant flex items-baseline gap-gutter-xs">
+                <span data-design-text-token="mono-md" class="font-mono text-mono-md text-light-secondary tabular-nums">4.</span>
+                <span data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface">Lt. M. G. Sharma</span>
+              </li>
+              <li class="p-2.5 rounded-md bg-light-surface-container-low border border-light-outline-variant flex items-baseline gap-gutter-xs">
+                <span data-design-text-token="mono-md" class="font-mono text-mono-md text-light-secondary tabular-nums">5.</span>
+                <span data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface">Lt. S. B.Patil</span>
+              </li>
+              <li class="p-2.5 rounded-md bg-light-surface-container-low border border-light-outline-variant flex items-baseline gap-gutter-xs">
+                <span data-design-text-token="mono-md" class="font-mono text-mono-md text-light-secondary tabular-nums">6.</span>
+                <span data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface">Lt. H. V. Gill</span>
+              </li>
+            </ol>
+
+            <ol id="row-standing2" class="row-panel hidden grid grid-cols-2 gap-gutter-sm">
+              <li class="p-2.5 rounded-md bg-light-surface-container-low border border-light-outline-variant flex items-baseline gap-gutter-xs">
+                <span data-design-text-token="mono-md" class="font-mono text-mono-md text-light-secondary tabular-nums">1.</span>
+                <span data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface">Capt. N. T. Pillai</span>
+              </li>
+              <li class="p-2.5 rounded-md bg-light-surface-container-low border border-light-outline-variant flex items-baseline gap-gutter-xs">
+                <span data-design-text-token="mono-md" class="font-mono text-mono-md text-light-secondary tabular-nums">2.</span>
+                <span data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface">Capt. G. S. Bedi</span>
+              </li>
+              <li class="p-2.5 rounded-md bg-light-surface-container-low border border-light-outline-variant flex items-baseline gap-gutter-xs">
+                <span data-design-text-token="mono-md" class="font-mono text-mono-md text-light-secondary tabular-nums">3.</span>
+                <span data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface">Lt. K. R. Subramanian</span>
+              </li>
+              <li class="p-2.5 rounded-md bg-light-surface-container-low border border-light-outline-variant flex items-baseline gap-gutter-xs">
+                <span data-design-text-token="mono-md" class="font-mono text-mono-md text-light-secondary tabular-nums">4.</span>
+                <span data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface">Lt. V. D. Rao</span>
+              </li>
+            </ol>
+          </section>
+
+          <!-- Module 3: Catalog Tags & Kiosk Feedback -->
+          <section aria-label="Catalog tags" class="rounded-lg bg-light-surface-container-lowest border border-light-outline-variant p-gutter-lg shadow-sm flex flex-col gap-gutter-sm">
+            <span data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface">Catalog Tags</span>
+            <div class="flex flex-wrap gap-gutter-sm">
+              <span data-design-text-token="label-md" class="px-4 py-2 rounded-full bg-light-surface-container-low border border-light-outline-variant font-label text-label-md text-light-on-surface">Course Portrait</span>
+              <span data-design-text-token="label-md" class="px-4 py-2 rounded-full bg-light-surface-container-low border border-light-outline-variant font-label text-label-md text-light-on-surface">Signal Wing</span>
+              <span data-design-text-token="label-md" class="px-4 py-2 rounded-full bg-light-surface-container-low border border-light-outline-variant font-label text-label-md text-light-on-surface">1980s</span>
+              <span data-design-text-token="label-md" class="px-4 py-2 rounded-full bg-light-surface-container-low border border-light-outline-variant font-label text-label-md text-light-on-surface">Faculty</span>
+            </div>
+
+            <div id="qr-feedback" class="hidden rounded-md bg-light-secondary-container text-light-on-secondary-container p-gutter-md mt-gutter-xs">
+              <p data-design-text-token="body-md" class="font-body text-body-md">Kiosk reference slip <span class="font-mono">MCTE-1984-048</span> queued for alumni desk pickup.</p>
+            </div>
+          </section>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <script>
+    (function () {
+      const img = document.getElementById('detail-plate-img');
+      const zoomIn = document.getElementById('zoom-in-btn');
+      const zoomOut = document.getElementById('zoom-out-btn');
+      const thumbs = document.querySelectorAll('.plate-thumb');
+      const printBtn = document.getElementById('print-slip-btn');
+      const qrFeedback = document.getElementById('qr-feedback');
+      const rowTabs = document.querySelectorAll('.row-tab');
+      const rowPanels = document.querySelectorAll('.row-panel');
+
+      zoomIn.addEventListener('click', () => {
+        img.style.transform = 'scale(1.35)';
+      });
+      zoomOut.addEventListener('click', () => {
+        img.style.transform = 'scale(1)';
+      });
+      thumbs.forEach((btn) => {
+        btn.addEventListener('click', () => {
+          img.src = btn.dataset.src;
+          img.style.transform = 'scale(1)';
+          thumbs.forEach((b) => {
+            b.classList.toggle('border-2', b === btn);
+            b.classList.toggle('border-light-primary', b === btn);
+            b.classList.toggle('border', b !== btn);
+            b.classList.toggle('border-light-outline-variant', b !== btn);
+          });
+        });
+      });
+      printBtn.addEventListener('click', () => {
+        qrFeedback.classList.remove('hidden');
+      });
+      rowTabs.forEach((tab) => {
+        tab.addEventListener('click', () => {
+          const target = 'row-' + tab.dataset.row;
+          rowTabs.forEach((t) => {
+            const sel = t === tab;
+            t.setAttribute('aria-selected', String(sel));
+            t.classList.toggle('bg-light-primary', sel);
+            t.classList.toggle('text-light-on-primary', sel);
+            t.classList.toggle('text-light-on-surface-variant', !sel);
+          });
+          rowPanels.forEach((panel) => {
+            panel.classList.toggle('hidden', panel.id !== target);
+          });
+        });
+      });
+    })();
+  </script>
+
+
+</body></html>

@@ -1,0 +1,66 @@
+  <button type="button" id="rail-restore-btn" class="rail-restore-fab" onclick="toggleKioskRail(false)" title="Expand Navigation Rail">
+    <span class="material-symbols-outlined">menu</span>
+  </button>
+  <aside class="kiosk-rail" aria-label="MCTE Mhow Kiosk Navigation">
+    <div class="rail-stack">
+      <button type="button" id="rail-collapse-btn" class="rail-btn" onclick="toggleKioskRail(true)" title="Collapse Toolbar">
+        <span class="material-symbols-outlined">chevron_left</span>
+      </button>
+      <button type="button" class="rail-crest" onclick="switchView('carousel')" title="MCTE Digital Archive">
+        <span class="material-symbols-outlined">account_balance</span>
+      </button>
+      <button type="button" id="nav-carousel" class="rail-btn active" onclick="switchView('carousel')" title="Home">
+        <span class="material-symbols-outlined">photo_library</span>
+      </button>
+      <button type="button" id="nav-archive" class="rail-btn" onclick="switchView('archive')" title="All Photos">
+        <span class="material-symbols-outlined">grid_view</span>
+      </button>
+      <button type="button" id="nav-docs" class="rail-btn" onclick="switchView('docs')" title="Knowledge Archive (Documents, Slides &amp; PDFs)">
+        <span class="material-symbols-outlined">menu_book</span>
+      </button>
+      <button type="button" id="nav-upload" class="rail-btn" onclick="switchView('upload')" title="Upload Photos &amp; Documents" style="{% if not authenticated %}display:none;{% endif %}">
+        <span class="material-symbols-outlined">add_photo_alternate</span>
+      </button>
+      <button type="button" id="nav-manage" class="rail-btn" onclick="switchView('manage')" title="Manage Photos &amp; Documents (Edit, Rescan &amp; Delete)" style="{% if not authenticated %}display:none;{% endif %}">
+        <span class="material-symbols-outlined">inventory_2</span>
+      </button>
+      <button type="button" id="nav-taxonomy" class="rail-btn" onclick="switchView('taxonomy')" title="Manage Tags &amp; Categories" style="{% if not authenticated %}display:none;{% endif %}">
+        <span class="material-symbols-outlined">sell</span>
+      </button>
+      <button type="button" id="nav-ai" class="rail-btn" onclick="switchView('ai')" title="AI Gateway, Consent &amp; Review" style="{% if not authenticated %}display:none;{% endif %}">
+        <span class="material-symbols-outlined">psychology</span>
+      </button>
+      <button
+        type="button"
+        id="nav-users"
+        class="rail-btn"
+        onclick="switchView('users')"
+        title="Manage Archive Managers (Admin Only)"
+        style="{% if not current_user or current_user.role != 'admin' %}display:none;{% endif %}"
+      >
+        <span class="material-symbols-outlined">manage_accounts</span>
+      </button>
+      <button
+        type="button"
+        id="nav-schema"
+        class="rail-btn"
+        onclick="switchView('schema')"
+        title="Configure Form Fields &amp; Tag Groups (Admin Only)"
+        style="{% if not current_user or current_user.role != 'admin' %}display:none;{% endif %}"
+      >
+        <span class="material-symbols-outlined">tune</span>
+      </button>
+    </div>
+
+    <div class="rail-stack">
+      <a href="/django-admin/" id="rail-djadmin-btn" class="rail-btn" title="Django Admin Console (/django-admin/)" style="{% if not authenticated %}display:none;{% endif %}">
+        <span class="material-symbols-outlined">admin_panel_settings</span>
+      </a>
+      <button type="button" id="rail-login-btn" class="rail-btn" onclick="openLoginModal()" title="Staff Sign In" style="{% if authenticated %}display:none;{% endif %}">
+        <span class="material-symbols-outlined">login</span>
+      </button>
+      <button type="button" id="rail-logout-btn" class="rail-btn" onclick="logoutSession()" title="Sign Out" style="{% if not authenticated %}display:none;{% endif %}">
+        <span class="material-symbols-outlined">logout</span>
+      </button>
+    </div>
+  </aside>

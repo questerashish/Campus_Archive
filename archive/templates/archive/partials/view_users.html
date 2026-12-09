@@ -1,0 +1,51 @@
+    <section id="view-users" class="view-panel">
+      <div class="interior-page">
+        <div class="page-header">
+          <div>
+            <h1 class="font-serif" style="font-size:32px;">Staff Accounts</h1>
+          </div>
+        </div>
+
+        <div class="two-col-grid">
+          <div class="archival-card" style="padding:22px;gap:14px;">
+            <h2 class="font-serif" style="font-size:22px;">Create Archive Manager</h2>
+            <form id="create-manager-form" onsubmit="createArchiveManager(event)" style="display:flex;flex-direction:column;gap:12px;">
+              <div>
+                <label class="meta-label" for="mgr-username">Username *</label>
+                <input id="mgr-username" class="input-control" placeholder="Username" required />
+              </div>
+              <div>
+                <label class="meta-label" for="mgr-display">Full Name &amp; Rank *</label>
+                <input id="mgr-display" class="input-control" placeholder="Full name and rank" required />
+              </div>
+              <div>
+                <label class="meta-label" for="mgr-dept">Assigned Wing / Department *</label>
+                <select id="mgr-dept" class="select-control">
+                  <option value="Signal Wing">Signal Wing</option>
+                  <option value="Faculty of Telecom">Faculty of Telecom</option>
+                  <option value="Combat Wing">Combat Wing</option>
+                  <option value="Parade Ground">Parade Ground</option>
+                </select>
+              </div>
+              <div>
+                <label class="meta-label" for="mgr-password">Initial Password *</label>
+                <input id="mgr-password" type="password" class="input-control" placeholder="Minimum 4 characters" required />
+              </div>
+              <div style="display:flex;align-items:center;gap:10px;">
+                <button type="submit" class="btn-primary">
+                  <span class="material-symbols-outlined" style="font-size:18px;">person_add</span>
+                  <span>Create Archive Manager</span>
+                </button>
+                <span id="mgr-feedback" class="font-mono" style="font-size:12px;color:var(--success);"></span>
+              </div>
+            </form>
+          </div>
+
+          <div class="archival-card" style="padding:22px;gap:14px;">
+            <h2 class="font-serif" style="font-size:22px;">Staff Directory</h2>
+            <div id="users-list" style="display:flex;flex-direction:column;gap:12px;"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+

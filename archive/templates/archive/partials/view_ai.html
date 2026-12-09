@@ -1,0 +1,71 @@
+    <section id="view-ai" class="view-panel">
+      <div class="interior-page">
+        <div class="page-header">
+          <div>
+            <h1 class="font-serif" style="font-size:32px;">AI Gateway, Consent &amp; Review</h1>
+          </div>
+          <span class="tag-chip">Offline On-Demand Face Tagging Enabled in Admin</span>
+        </div>
+
+        <div class="two-col-grid">
+          <div style="display:flex;flex-direction:column;gap:16px;">
+            <div class="archival-card" style="padding:20px;gap:12px;">
+              <h2 class="font-serif" style="font-size:22px;">Inference Providers</h2>
+              <div id="ai-providers-list" style="display:flex;flex-direction:column;gap:10px;"></div>
+              <form id="ai-provider-form" onsubmit="saveAiProvider(event)" style="display:none;flex-direction:column;gap:10px;border-top:1px solid var(--outline-soft);padding-top:12px;">
+                <div class="meta-label">Register Internal LAN AI Endpoint (Admin)</div>
+                <input id="ai-prov-name" class="input-control" placeholder="Provider name" required />
+                <input id="ai-prov-url" class="input-control" placeholder="https://ai-host.mcte.local:8443" required />
+                <input id="ai-prov-ver" class="input-control" placeholder="Model adapter version" />
+                <button type="submit" class="btn-outline">Save Provider</button>
+              </form>
+            </div>
+
+            <div id="ai-consents-card" class="archival-card" style="padding:20px;gap:12px;display:none;">
+              <h2 class="font-serif" style="font-size:22px;">Consent &amp; Retention Records</h2>
+              <form onsubmit="createAiConsent(event)" style="display:flex;flex-direction:column;gap:10px;">
+                <input id="ai-cns-collection" class="input-control" placeholder="Collection or category name" required />
+                <input id="ai-cns-purpose" class="input-control" placeholder="Evaluation purpose" required />
+                <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+                  <input id="ai-cns-license" class="input-control" placeholder="License terms" value="Non-commercial institutional evaluation" />
+                  <input id="ai-cns-retention" type="number" class="input-control" value="30" placeholder="Retention days" />
+                </div>
+                <label style="display:flex;align-items:center;gap:8px;font-size:13px;">
+                  <input type="checkbox" id="ai-cns-bio" /> Opt-in biometric research evaluation allowed
+                </label>
+                <div style="display:flex;gap:10px;align-items:center;">
+                  <button type="submit" class="btn-primary">Record Consent</button>
+                  <span id="ai-cns-feedback" class="font-mono" style="font-size:12px;"></span>
+                </div>
+              </form>
+              <div id="ai-consents-list" style="display:flex;flex-direction:column;gap:8px;"></div>
+            </div>
+          </div>
+
+          <div style="display:flex;flex-direction:column;gap:16px;">
+            <div class="archival-card" style="padding:20px;gap:12px;">
+              <h2 class="font-serif" style="font-size:22px;">Capability Controls</h2>
+              <div id="ai-capabilities-list" style="display:flex;flex-direction:column;gap:10px;"></div>
+            </div>
+
+            <div class="archival-card" style="padding:20px;gap:12px;">
+              <h2 class="font-serif" style="font-size:22px;">Job Queue &amp; Human Review</h2>
+              <form onsubmit="submitAiJob(event)" style="display:grid;grid-template-columns:1fr 1fr auto;gap:10px;align-items:end;">
+                <div>
+                  <label class="meta-label" for="ai-job-photo">Photograph</label>
+                  <select id="ai-job-photo" class="select-control"></select>
+                </div>
+                <div>
+                  <label class="meta-label" for="ai-job-cap">Capability</label>
+                  <select id="ai-job-cap" class="select-control"></select>
+                </div>
+                <button type="submit" class="btn-primary">Run Job</button>
+              </form>
+              <div id="ai-job-feedback" class="font-mono" style="font-size:12px;"></div>
+              <div id="ai-jobs-list" style="display:flex;flex-direction:column;gap:10px;"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+

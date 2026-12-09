@@ -1,0 +1,114 @@
+    <section id="view-schema" class="view-panel">
+      <div class="interior-page">
+        <div class="page-header">
+          <div>
+            <h1 class="font-serif" style="font-size:32px;">Form Fields &amp; Tag Groups</h1>
+          </div>
+        </div>
+
+        <div class="two-col-grid">
+          <!-- Configurable Tag Groups -->
+          <div style="display:flex;flex-direction:column;gap:16px;">
+            <div class="archival-card" style="padding:20px;gap:14px;">
+              <h2 class="font-serif" style="font-size:22px;">New Tag Group</h2>
+              <form onsubmit="createTagGroup(event)" style="display:flex;flex-direction:column;gap:12px;">
+                <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+                  <div>
+                    <label class="meta-label" for="tg-label">Group Label *</label>
+                    <input id="tg-label" class="input-control" placeholder="Group label" required />
+                  </div>
+                  <div>
+                    <label class="meta-label" for="tg-key">Key *</label>
+                    <input id="tg-key" class="input-control" placeholder="Group key" required />
+                  </div>
+                  <div>
+                    <label class="meta-label" for="tg-scope">Applies To</label>
+                    <select id="tg-scope" class="select-control">
+                      <option value="person">Person Cell (Below Each Name)</option>
+                      <option value="photo">Photo Form &amp; Filters</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label class="meta-label" for="tg-mode">Input Mode</label>
+                    <select id="tg-mode" class="select-control">
+                      <option value="dropdown_with_other">Dropdown with + Other</option>
+                      <option value="comma_tags">Comma-separated Tags</option>
+                    </select>
+                  </div>
+                </div>
+                <div style="display:flex;align-items:center;gap:10px;">
+                  <button type="submit" class="btn-primary">Create Tag Group</button>
+                  <span id="tg-feedback" class="font-mono" style="font-size:12px;color:var(--success);"></span>
+                </div>
+              </form>
+            </div>
+
+            <div class="archival-card" style="padding:20px;gap:12px;">
+              <div class="kicker">ACTIVE TAG GROUPS</div>
+              <div id="schema-tag-groups-list" style="display:flex;flex-direction:column;gap:10px;"></div>
+            </div>
+          </div>
+
+          <!-- Configurable Metadata Fields -->
+          <div style="display:flex;flex-direction:column;gap:16px;">
+            <div class="archival-card" style="padding:20px;gap:14px;">
+              <h2 class="font-serif" style="font-size:22px;">New Form Field</h2>
+              <form onsubmit="createFieldConfig(event)" style="display:flex;flex-direction:column;gap:12px;">
+                <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+                  <div>
+                    <label class="meta-label" for="fc-label">Field Label *</label>
+                    <input id="fc-label" class="input-control" placeholder="Field label" required />
+                  </div>
+                  <div>
+                    <label class="meta-label" for="fc-key">Field Key *</label>
+                    <input id="fc-key" class="input-control" placeholder="Field key" required />
+                  </div>
+                  <div>
+                    <label class="meta-label" for="fc-scope">Form Scope</label>
+                    <select id="fc-scope" class="select-control">
+                      <option value="photo">Photo Form</option>
+                      <option value="person_cell">Person Cell (Each Name)</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label class="meta-label" for="fc-type">Field Type</label>
+                    <select id="fc-type" class="select-control">
+                      <option value="text">Text Input</option>
+                      <option value="number">Number Input</option>
+                      <option value="textarea">Textarea</option>
+                      <option value="dropdown_with_other">Dropdown with + Other</option>
+                      <option value="comma_tags">Comma-separated Tags</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label class="meta-label" for="fc-group">Linked Tag Group (for Dropdown)</label>
+                    <select id="fc-group" class="select-control">
+                      <option value="">None</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label class="meta-label" for="fc-placeholder">Placeholder</label>
+                    <input id="fc-placeholder" class="input-control" placeholder="Optional hint..." />
+                  </div>
+                </div>
+                <div style="display:flex;gap:16px;flex-wrap:wrap;font-size:13px;">
+                  <label style="display:flex;align-items:center;gap:6px;"><input type="checkbox" id="fc-required" /> Required</label>
+                  <label style="display:flex;align-items:center;gap:6px;"><input type="checkbox" id="fc-visible" checked /> Visible</label>
+                  <label style="display:flex;align-items:center;gap:6px;"><input type="checkbox" id="fc-filter" /> Include in Search</label>
+                </div>
+                <div style="display:flex;align-items:center;gap:10px;">
+                  <button type="submit" class="btn-primary">Add Form Field</button>
+                  <span id="fc-feedback" class="font-mono" style="font-size:12px;color:var(--success);"></span>
+                </div>
+              </form>
+            </div>
+
+            <div class="archival-card" style="padding:20px;gap:12px;">
+              <div class="kicker">CONFIGURED FIELDS (PHOTO FORM &amp; PERSON CELLS)</div>
+              <div id="schema-fields-list" style="display:flex;flex-direction:column;gap:10px;"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+

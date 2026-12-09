@@ -1,0 +1,292 @@
+    <div id="edit-photo-modal" class="modal-backdrop" onclick="closeEditPhotoModal()">
+      <div class="modal-box" onclick="event.stopPropagation()">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
+          <div>
+            <h3 id="edit-modal-heading" class="font-serif" style="font-size:22px;">Edit Photograph</h3>
+          </div>
+          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+            <button type="button" id="edit-rescan-ocr-btn" class="btn-outline" onclick="rescanEditingPhotoOcr()">
+              <span class="material-symbols-outlined" style="font-size:16px;">document_scanner</span>
+              <span>Rescan OCR</span>
+            </button>
+            <button type="button" id="edit-face-btn" class="btn-outline face-enabled-btn" onclick="openFaceModalFromEdit()" style="display:none;">
+              <span class="material-symbols-outlined" style="font-size:16px;">face</span>
+              <span>Recognize Faces</span>
+            </button>
+            <button type="button" class="btn-outline" onclick="closeEditPhotoModal()">Close</button>
+          </div>
+        </div>
+
+        <div id="edit-ocr-status" class="font-mono" style="display:none;font-size:12px;color:var(--secondary);background:#F5F8F3;border:1px solid var(--outline-soft);border-radius:8px;padding:8px 12px;"></div>
+        <textarea id="edit-ocr-preview" rows="3" class="textarea-control font-mono" style="display:none;font-size:12px;" readonly placeholder="Rescanned OCR text..."></textarea>
+
+        <form id="edit-photo-form" onsubmit="savePhotoMetadataEdits(event)" style="display:flex;flex-direction:column;gap:12px;">
+          <input type="hidden" id="edit-photo-id" />
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
+            <div>
+              <label class="meta-label" for="edit-title">Photo Title *</label>
+              <input id="edit-title" class="input-control" required />
+            </div>
+            <div>
+              <label class="meta-label" for="edit-category">Category *</label>
+              <select id="edit-category" class="select-control"></select>
+            </div>
+            <div>
+              <label class="meta-label" for="edit-wing">Wing / Faculty</label>
+              <select id="edit-wing" class="select-control" onchange="handleGroupSelectOther('wing', 'edit-wing', this.value)"></select>
+            </div>
+            <div>
+              <label class="meta-label" for="edit-course-name">Course</label>
+              <input id="edit-course-name" class="input-control" placeholder="Course" />
+            </div>
+            <div>
+              <label class="meta-label" for="edit-location">Location</label>
+              <input id="edit-location" class="input-control" placeholder="Location (e.g. Mhow, MP)" />
+            </div>
+            <div>
+              <label class="meta-label" for="edit-event-type">Event Type (For Events)</label>
+              <select id="edit-event-type" class="select-control" onchange="handleEventTypeChange('edit', this.value)">
+                <option value="">None / Standard</option>
+                <option value="Exercise">Exercise</option>
+                <option value="Social">Social</option>
+                <option value="Ceremonial Parade">Ceremonial Parade</option>
+                <option value="Seminar / Workshop">Seminar / Workshop</option>
+                <option value="Sports & Athletics">Sports &amp; Athletics</option>
+                <option value="Mess Function">Mess Function</option>
+                <option value="Training Demo">Training Demo</option>
+                <option value="Visit / Inspection">Visit / Inspection</option>
+                <option value="Convocation">Convocation</option>
+                <option value="__OTHER__">+ Other (Add Custom)...</option>
+              </select>
+            </div>
+            <div>
+              <label class="meta-label" for="edit-batch">Batch</label>
+              <input id="edit-batch" class="input-control" placeholder="Batch" />
+            </div>
+            <div>
+              <label class="meta-label" for="edit-date">Date (YYYY-MM-DD)</label>
+              <input id="edit-date" type="date" class="input-control" onchange="syncYearMonthFromDate('edit')" />
+            </div>
+            <div>
+              <label class="meta-label" for="edit-year">Year</label>
+              <input id="edit-year" type="number" class="input-control" />
+            </div>
+            <div>
+              <label class="meta-label" for="edit-month">Month</label>
+              <select id="edit-month" class="select-control">
+                <option value="">Select Month...</option>
+                <option value="January">January</option>
+                <option value="February">February</option>
+                <option value="March">March</option>
+                <option value="April">April</option>
+                <option value="May">May</option>
+                <option value="June">June</option>
+                <option value="July">July</option>
+                <option value="August">August</option>
+                <option value="September">September</option>
+                <option value="October">October</option>
+                <option value="November">November</option>
+                <option value="December">December</option>
+              </select>
+            </div>
+          </div>
+
+          <div id="edit-custom-fields-grid" style="display:grid;grid-template-columns:1fr 1fr;gap:12px;"></div>
+
+          <div>
+            <label class="meta-label" for="edit-caption">Caption &amp; Provenance</label>
+            <textarea id="edit-caption" rows="2" class="textarea-control"></textarea>
+          </div>
+
+          <div>
+            <label class="meta-label" for="edit-tags">Tags (Comma-separated)</label>
+            <input id="edit-tags" class="input-control" oninput="renderTagBuilder('edit')" />
+            <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:8px;">
+              <input
+                id="edit-add-tag-input"
+                class="input-control"
+                style="flex:1;min-width:160px;"
+                placeholder="Add new tag..."
+                onkeydown="if(event.key==='Enter'){event.preventDefault();addTagOption('edit');}"
+              />
+              <button type="button" class="btn-outline" onclick="addTagOption('edit')">
+                <span class="material-symbols-outlined" style="font-size:16px;">add</span>
+                <span>Add Tag</span>
+              </button>
+            </div>
+            <div id="edit-tag-chips" style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px;"></div>
+            <div id="edit-suggested-tags" style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px;"></div>
+          </div>
+
+          <div>
+            <label class="meta-label">Named Roll (Each Person Cell + Staff / Student Tag)</label>
+            <div id="edit-named-roll-container" class="roll-layout-row" style="margin-top:6px;"></div>
+          </div>
+
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-top:6px;">
+            <button type="button" class="btn-danger" onclick="deleteCurrentEditingPhoto()">
+              <span class="material-symbols-outlined" style="font-size:16px;">delete</span>
+              <span>Delete Photo</span>
+            </button>
+            <div style="display:flex;gap:10px;align-items:center;">
+              <span id="edit-photo-feedback" class="font-mono" style="font-size:12px;color:var(--success);"></span>
+              <button type="submit" class="btn-primary">Save Metadata Changes</button>
+            </div>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <!-- INTERACTIVE FACE RECOGNITION & HUMAN TAGGING MODAL (Staff/Admin Only; Hidden from Public) -->
+    <div id="face-tagging-modal" class="modal-backdrop" onclick="closeFaceTaggingModal()" role="dialog" aria-label="Facial Recognition and Tagging">
+      <div class="lightbox-box" onclick="event.stopPropagation()">
+        <div class="lightbox-stage">
+          <div class="face-stage-wrap">
+            <img id="face-modal-img" src="" alt="Face detection view" />
+            <div id="face-boxes-layer"></div>
+          </div>
+        </div>
+        <div class="lightbox-meta">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
+            <div>
+              <h2 id="face-modal-heading" class="font-serif" style="font-size:22px;">Face Recognition &amp; Tagging</h2>
+              <div id="face-modal-status" class="font-mono" style="font-size:11px;color:var(--secondary);margin-top:4px;"></div>
+            </div>
+            <div style="display:flex;gap:8px;align-items:center;">
+              <button type="button" id="face-run-btn" class="btn-primary" onclick="runFaceRecognitionOnModalPhoto()">
+                <span class="material-symbols-outlined" style="font-size:16px;">face</span>
+                <span>Run Recognition</span>
+              </button>
+              <button type="button" class="btn-outline" onclick="closeFaceTaggingModal()">Close</button>
+            </div>
+          </div>
+          <div id="face-review-list" style="display:flex;flex-direction:column;gap:10px;"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- FULL-WIDTH KNOWLEDGE DOCUMENT READER WITH COLLAPSIBLE TOOLBAR -->
+    <div id="doc-viewer-modal" class="modal-backdrop" onclick="closeDocViewerModal()" role="dialog" aria-label="Document Reader and Metadata">
+      <div class="doc-reader-shell" onclick="event.stopPropagation()">
+        <div class="doc-reader-topbar">
+          <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;min-width:0;flex:1;">
+            <div id="doc-viewer-badges" style="display:flex;gap:6px;flex-wrap:wrap;"></div>
+            <h2 id="doc-viewer-title" class="font-serif" style="font-size:20px;line-height:1.2;margin:0;overflow:hidden;text-overflow:ellipsis;"></h2>
+          </div>
+          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+            <button type="button" id="doc-reader-toolbar-btn" class="btn-outline" aria-expanded="false" aria-controls="doc-reader-toolbar" onclick="toggleDocReaderToolbar()">
+              <span class="material-symbols-outlined" style="font-size:16px;">tune</span>
+              <span id="doc-reader-toolbar-label">Show Toolbar</span>
+            </button>
+            <a id="doc-viewer-download" href="#" target="_blank" class="btn-primary" download>
+              <span class="material-symbols-outlined" style="font-size:16px;">download</span>
+              <span>Open / Download</span>
+            </a>
+            <button type="button" class="btn-outline" onclick="closeDocViewerModal()">Close</button>
+          </div>
+        </div>
+
+        <div id="doc-reader-toolbar" class="doc-reader-toolbar">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;">
+            <div id="doc-viewer-filename" class="font-mono" style="font-size:11px;color:var(--secondary);"></div>
+            <input id="doc-viewer-chunk-filter" class="input-control" style="max-width:300px;padding:6px 10px;" placeholder="Search / jump inside pages or slides..." oninput="renderActiveDocChunks()" />
+          </div>
+          <div id="doc-viewer-summary-box" class="meta-box" style="font-size:13px;line-height:1.5;"></div>
+          <div id="doc-viewer-meta-grid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:8px;"></div>
+          <div id="doc-viewer-tags" style="display:flex;gap:6px;flex-wrap:wrap;"></div>
+
+          <form id="doc-edit-form" onsubmit="saveEditingDoc(event)" style="display:none;flex-direction:column;gap:10px;border-top:1px solid var(--outline-soft);padding-top:14px;margin-top:4px;">
+            <div class="kicker">STAFF METADATA, TAG &amp; ACCESS EDITOR</div>
+            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:8px;">
+              <div>
+                <label class="meta-label" for="doc-edit-title">Title</label>
+                <input id="doc-edit-title" class="input-control" required />
+              </div>
+              <div>
+                <label class="meta-label" for="doc-edit-type">Document Type</label>
+                <select id="doc-edit-type" class="select-control">
+                  <option value="Handbook / Manual">Handbook / Manual</option>
+                  <option value="SOP / Standing Order">SOP / Standing Order</option>
+                  <option value="Lecture Presentation (PPT)">Lecture Presentation (PPT)</option>
+                  <option value="Course Syllabus / Precis">Course Syllabus / Precis</option>
+                  <option value="Research Paper / Article">Research Paper / Article</option>
+                  <option value="Spreadsheet / Roster">Spreadsheet / Roster</option>
+                  <option value="Circular / Notice">Circular / Notice</option>
+                </select>
+              </div>
+              <div>
+                <label class="meta-label" for="doc-edit-visibility">Visibility</label>
+                <select id="doc-edit-visibility" class="select-control">
+                  <option value="public">Public (Kiosk &amp; Staff)</option>
+                  <option value="staff_only">Staff Only</option>
+                </select>
+              </div>
+              <div>
+                <label class="meta-label" for="doc-edit-month">Month</label>
+                <select id="doc-edit-month" class="select-control">
+                  <option value="">Select Month...</option>
+                  <option value="January">January</option>
+                  <option value="February">February</option>
+                  <option value="March">March</option>
+                  <option value="April">April</option>
+                  <option value="May">May</option>
+                  <option value="June">June</option>
+                  <option value="July">July</option>
+                  <option value="August">August</option>
+                  <option value="September">September</option>
+                  <option value="October">October</option>
+                  <option value="November">November</option>
+                  <option value="December">December</option>
+                </select>
+              </div>
+              <div>
+                <label class="meta-label" for="doc-edit-year">Year</label>
+                <input id="doc-edit-year" type="number" class="input-control" />
+              </div>
+              <div>
+                <label class="meta-label" for="doc-edit-wing">Wing / Faculty</label>
+                <input id="doc-edit-wing" class="input-control" />
+              </div>
+              <div>
+                <label class="meta-label" for="doc-edit-course">Course</label>
+                <input id="doc-edit-course" class="input-control" />
+              </div>
+              <div>
+                <label class="meta-label" for="doc-edit-author">Author</label>
+                <input id="doc-edit-author" class="input-control" />
+              </div>
+            </div>
+            <div>
+              <label class="meta-label" for="doc-edit-summary">Summary</label>
+              <textarea id="doc-edit-summary" rows="2" class="textarea-control"></textarea>
+            </div>
+            <div>
+              <label class="meta-label" for="doc-edit-tags">Tags (Comma-separated; triggers Tag+Month file rename)</label>
+              <input id="doc-edit-tags" class="input-control" />
+            </div>
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
+              <button type="button" class="btn-danger" onclick="deleteEditingDoc()">
+                <span class="material-symbols-outlined" style="font-size:16px;">delete</span>
+                <span>Delete Document</span>
+              </button>
+              <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+                <span id="doc-edit-feedback" class="font-mono" style="font-size:11px;"></span>
+                <button type="button" id="doc-edit-rescan-btn" class="btn-outline" onclick="rescanEditingDocOcr()">
+                  <span class="material-symbols-outlined" style="font-size:16px;">document_scanner</span>
+                  <span>Rescan OCR &amp; Re-Index</span>
+                </button>
+                <button type="submit" class="btn-primary">Save Changes</button>
+              </div>
+            </div>
+          </form>
+        </div>
+
+        <div class="doc-reader-stage">
+          <iframe id="doc-viewer-iframe" title="Full-Width PDF Reader" style="display:none;"></iframe>
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
+            <div class="kicker" id="doc-viewer-chunks-heading" style="margin:0;">DOCUMENT PAGES / SLIDES / SECTIONS</div>
+          </div>
+          <div id="doc-viewer-chunks" style="display:flex;flex-direction:column;gap:12px;width:100%;"></div>
+        </div>
+      </div>
+    </div>

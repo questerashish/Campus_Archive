@@ -1,0 +1,79 @@
+    <!-- ADMIN & STAFF CONTENT MANAGEMENT CONSOLE (Photos + Knowledge Documents) -->
+    <section id="view-manage" class="view-panel" aria-label="Manage Photographs and Documents">
+      <div class="interior-page" style="max-width:none;width:100%;">
+        <div class="page-header">
+          <div>
+            <div class="kicker">CURATOR &amp; ADMIN MANAGEMENT PANEL</div>
+            <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
+              <h1 class="font-serif" style="font-size:32px;">Manage Photos &amp; Documents</h1>
+              <span class="tag-chip" id="manage-summary-badge">0 Photos • 0 Documents</span>
+            </div>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+            <button type="button" id="manage-tab-all" class="btn-primary" onclick="setManageKind('all')">All Content</button>
+            <button type="button" id="manage-tab-photos" class="btn-outline" onclick="setManageKind('photos')">Photographs</button>
+            <button type="button" id="manage-tab-docs" class="btn-outline" onclick="setManageKind('docs')">Documents</button>
+            <button type="button" class="btn-outline" onclick="switchView('upload'); chooseUploadMode('course', false);">+ Upload Photo</button>
+            <button type="button" class="btn-outline" onclick="switchView('upload'); chooseUploadMode('doc', false);">+ Upload Document</button>
+            <button type="button" class="btn-outline" onclick="switchView('docs')">Knowledge Page</button>
+          </div>
+        </div>
+
+        <div class="archival-card" style="padding:18px;gap:12px;">
+          <div style="display:grid;grid-template-columns:minmax(220px,2fr) repeat(auto-fit,minmax(145px,1fr)) auto;gap:10px;align-items:end;">
+            <div>
+              <label class="meta-label" for="manage-search-input">Search Title / ID / Person / Tag</label>
+              <input id="manage-search-input" class="input-control" placeholder="Search title, accession, course, person, filename..." oninput="renderManagePanel()" />
+            </div>
+            <div>
+              <label class="meta-label" for="manage-type-filter">Category / Doc Type</label>
+              <select id="manage-type-filter" class="select-control" onchange="renderManagePanel()">
+                <option value="">All Categories &amp; Types</option>
+              </select>
+            </div>
+            <div>
+              <label class="meta-label" for="manage-wing-filter">Wing / Faculty</label>
+              <select id="manage-wing-filter" class="select-control" onchange="renderManagePanel()">
+                <option value="">All Wings</option>
+              </select>
+            </div>
+            <div>
+              <label class="meta-label" for="manage-month-filter">Month</label>
+              <select id="manage-month-filter" class="select-control" onchange="renderManagePanel()">
+                <option value="">All Months</option>
+                <option value="January">January</option>
+                <option value="February">February</option>
+                <option value="March">March</option>
+                <option value="April">April</option>
+                <option value="May">May</option>
+                <option value="June">June</option>
+                <option value="July">July</option>
+                <option value="August">August</option>
+                <option value="September">September</option>
+                <option value="October">October</option>
+                <option value="November">November</option>
+                <option value="December">December</option>
+              </select>
+            </div>
+            <div>
+              <label class="meta-label" for="manage-year-filter">Year</label>
+              <select id="manage-year-filter" class="select-control" onchange="renderManagePanel()">
+                <option value="">All Years</option>
+              </select>
+            </div>
+            <div>
+              <label class="meta-label" for="manage-vis-filter">Doc Visibility</label>
+              <select id="manage-vis-filter" class="select-control" onchange="renderManagePanel()">
+                <option value="">All Visibility</option>
+                <option value="public">Public</option>
+                <option value="staff_only">Staff Only</option>
+              </select>
+            </div>
+            <button type="button" class="btn-outline" onclick="clearManageFilters()">Clear</button>
+          </div>
+          <div id="manage-status" class="font-mono" style="font-size:11px;color:var(--text-muted);"></div>
+        </div>
+
+        <div id="manage-list" style="display:flex;flex-direction:column;gap:10px;"></div>
+      </div>
+    </section>

@@ -1,0 +1,71 @@
+    <section id="view-archive" class="view-panel">
+      <div class="interior-page">
+        <div class="page-header" style="flex-direction:column;align-items:stretch;">
+          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;">
+            <div>
+              <h1 class="font-serif" style="font-size:32px;">All Photographs</h1>
+            </div>
+            <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;">
+              <button type="button" class="btn-outline" onclick="switchView('carousel')">
+                <span>Home</span>
+              </button>
+              <button type="button" id="gallery-upload-course-btn" class="btn-primary staff-only-btn" onclick="startUploadFlow('course', true)" style="{% if not authenticated %}display:none;{% endif %}">
+                <span class="material-symbols-outlined" style="font-size:18px;">school</span>
+                <span>Upload Course Photograph</span>
+              </button>
+              <button type="button" id="gallery-upload-event-btn" class="btn-outline staff-only-btn" onclick="startUploadFlow('event', true)" style="{% if not authenticated %}display:none;{% endif %}">
+                <span class="material-symbols-outlined" style="font-size:18px;">event</span>
+                <span>Upload Event Photograph</span>
+              </button>
+              <button type="button" id="gallery-upload-bulk-btn" class="btn-outline staff-only-btn" onclick="startUploadFlow('bulk', false)" style="{% if not authenticated %}display:none;{% endif %}">
+                <span class="material-symbols-outlined" style="font-size:18px;">collections</span>
+                <span>Bulk Upload</span>
+              </button>
+            </div>
+          </div>
+          <div class="filter-controls-row" style="margin-top:8px;">
+            <div class="filter-search-wrap">
+              <input
+                type="search"
+                id="gallery-search-input"
+                class="input-control"
+                placeholder="Search name, course, faculty, appointment, or tag..."
+                onfocus="showSearchSuggestions('gallery')"
+                oninput="onSearchInput('gallery')"
+                autocomplete="off"
+                aria-label="Search catalog"
+              />
+              <div id="gallery-search-suggestions" class="search-suggestions-dropdown" role="listbox"></div>
+            </div>
+            <select id="gallery-category-filter" class="select-control" onchange="onFilterControlChange('gallery')" aria-label="Filter by category">
+              <option value="">All Categories</option>
+            </select>
+            <select id="gallery-course-filter" class="select-control" onchange="onFilterControlChange('gallery')" aria-label="Filter by course">
+              <option value="">All Courses</option>
+            </select>
+            <select id="gallery-wing-filter" class="select-control" onchange="onFilterControlChange('gallery')" aria-label="Filter by wing or faculty">
+              <option value="">All Wings &amp; Faculties</option>
+            </select>
+            <select id="gallery-person-filter" class="select-control" onchange="onFilterControlChange('gallery')" aria-label="Filter by person name">
+              <option value="">All People (Names)</option>
+            </select>
+            <select id="gallery-role-filter" class="select-control" onchange="onFilterControlChange('gallery')" aria-label="Filter by role">
+              <option value="">All Roles</option>
+            </select>
+            <select id="gallery-appointment-filter" class="select-control" onchange="onFilterControlChange('gallery')" aria-label="Filter by appointment">
+              <option value="">All Appointments</option>
+            </select>
+            <select id="gallery-tag-filter" class="select-control" onchange="onFilterControlChange('gallery')" aria-label="Filter by tag">
+              <option value="">All Tags</option>
+            </select>
+            <button type="button" class="btn-outline" onclick="clearGalleryFilters()">
+              <span class="material-symbols-outlined" style="font-size:17px;">filter_alt_off</span>
+              <span>Clear</span>
+            </button>
+          </div>
+        </div>
+
+        <div id="gallery-grid" class="card-grid"></div>
+      </div>
+    </section>
+

@@ -1,0 +1,51 @@
+  <div id="login-gate" class="login-gate hidden" role="dialog" aria-labelledby="login-heading" onclick="closeLoginModal()">
+    <div class="login-card" onclick="event.stopPropagation()">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;">
+        <div style="display:flex;align-items:center;gap:14px;">
+          <div class="login-crest">
+            <span class="material-symbols-outlined" style="font-size:28px;">account_balance</span>
+          </div>
+          <div>
+            <div class="kicker" style="margin-bottom:2px;">MCTE MHOW</div>
+            <h1 id="login-heading" class="font-serif" style="font-size:24px;">Archival Portal Sign In</h1>
+          </div>
+        </div>
+        <button type="button" class="btn-outline" onclick="closeLoginModal()" title="Close" style="padding:6px 10px;">
+          <span class="material-symbols-outlined" style="font-size:18px;">close</span>
+        </button>
+      </div>
+
+      <form id="login-form" onsubmit="submitLoginForm(event)" style="display:flex;flex-direction:column;gap:14px;">
+        <div>
+          <label class="meta-label" for="login-username">Username</label>
+          <input id="login-username" name="username" class="input-control" placeholder="Username" required autocomplete="username" />
+        </div>
+        <div>
+          <label class="meta-label" for="login-password">Password</label>
+          <input id="login-password" name="password" type="password" class="input-control" placeholder="Password" required autocomplete="current-password" />
+        </div>
+        <div id="login-error" class="font-mono" style="font-size:12px;color:var(--danger);display:none;"></div>
+        <button id="login-submit-btn" type="submit" class="btn-primary" style="justify-content:center;padding:11px 16px;font-size:14px;">
+          <span class="material-symbols-outlined" style="font-size:18px;">login</span>
+          <span>Sign In</span>
+        </button>
+      </form>
+
+      <div style="border-top:1px solid var(--outline-soft);padding-top:14px;">
+        <div class="meta-label" style="margin-bottom:8px;">Demo Accounts</div>
+        <div class="role-demo-grid">
+          <button type="button" class="role-demo-btn" onclick="fillDemoLogin('admin', 'admin123')">
+            <div class="font-mono" style="font-size:11px;color:var(--secondary);font-weight:600;">ROLE 1: ADMIN</div>
+            <div style="font-size:13px;font-weight:600;margin-top:2px;">admin / admin123</div>
+            <div style="font-size:11px;color:var(--text-muted);margin-top:2px;">Manages Archive Managers</div>
+          </button>
+          <button type="button" class="role-demo-btn" onclick="fillDemoLogin('manager', 'manager123')">
+            <div class="font-mono" style="font-size:11px;color:var(--secondary);font-weight:600;">ROLE 2: ARCHIVE MANAGER</div>
+            <div style="font-size:13px;font-weight:600;margin-top:2px;">manager / manager123</div>
+            <div style="font-size:11px;color:var(--text-muted);margin-top:2px;">Uploads, Metadata, Tags</div>
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
