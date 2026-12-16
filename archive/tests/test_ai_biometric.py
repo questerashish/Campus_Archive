@@ -370,10 +370,10 @@ class AiGatewayAndBiometricTests(BaseArchiveTestCase):
         self.assertEqual(len(faces1), 2)
         self.assertNotIn("embedding", faces1[0])
 
-        # Confirm Face #1 as Maj A K Sharma -> syncs into MediaResource.named_roll & searchable publicly
+        # Confirm Face #1 as Maj A K Harbor -> syncs into MediaResource.named_roll & searchable publicly
         conf = self.client.post(
             f"/api/v1/ai/faces/{faces1[0]['id']}/confirm",
-            data=json.dumps({"confirmedName": "Maj A K Sharma", "role": "Staff"}),
+            data=json.dumps({"confirmedName": "Maj A K Harbor", "role": "Staff"}),
             content_type="application/json",
             HTTP_AUTHORIZATION=f"Bearer {mgr_tok}",
         )
@@ -384,13 +384,13 @@ class AiGatewayAndBiometricTests(BaseArchiveTestCase):
         pub_detail = self.client.get("/api/v1/photos/MCTE-FACE-01").json()["photo"]
         self.assertNotIn("faces", pub_detail)
         self.assertNotIn("embedding", json.dumps(pub_detail))
-        self.assertEqual(pub_detail["namedRoll"]["sitting"][0]["name"], "Maj A K Sharma")
+        self.assertEqual(pub_detail["namedRoll"]["sitting"][0]["name"], "Maj A K Harbor")
         self.assertEqual(
-            self.client.get("/api/v1/photos?q=Sharma").json()["total"],
+            self.client.get("/api/v1/photos?q=Harbor").json()["total"],
             1,
         )
 
-        # Photo 2 with matching embedding suggests Maj A K Sharma automatically
+        # Photo 2 with matching embedding suggests Maj A K Harbor automatically
         with patch(
             "archive.ai_gateway.detect_and_embed_faces",
             return_value=[
@@ -403,7 +403,7 @@ class AiGatewayAndBiometricTests(BaseArchiveTestCase):
             )
         self.assertEqual(rec2.status_code, 200)
         faces2 = rec2.json()["faces"]
-        self.assertEqual(faces2[0]["suggestedName"], "Maj A K Sharma")
+        self.assertEqual(faces2[0]["suggestedName"], "Maj A K Harbor")
         self.assertGreaterEqual(faces2[0]["similarity"], 0.99)
 
         # Admin purges biometric embeddings -> removes DetectedFaceRecord rows while keeping confirmed text tag on photo 1
@@ -415,7 +415,7 @@ class AiGatewayAndBiometricTests(BaseArchiveTestCase):
         self.assertEqual(purge.status_code, 200)
         self.assertEqual(purge.json()["purged"], 3)
         self.assertEqual(DetectedFaceRecord.objects.count(), 0)
-        self.assertEqual(self.client.get("/api/v1/photos?q=Sharma").json()["total"], 1)
+        self.assertEqual(self.client.get("/api/v1/photos?q=Harbor").json()["total"], 1)
 
         self.client.delete("/api/v1/photos/MCTE-FACE-01", HTTP_AUTHORIZATION=f"Bearer {mgr_tok}")
         self.client.delete("/api/v1/photos/MCTE-FACE-02", HTTP_AUTHORIZATION=f"Bearer {mgr_tok}")

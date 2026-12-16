@@ -32,6 +32,8 @@ from ..models import (
 )
 from ..services import ensure_archive_seeded
 
+STATUS_PUBLISHED = "published"
+
 SESSION_COOKIE_NAME = "cv_session"
 
 
@@ -220,7 +222,12 @@ def build_bootstrap_payload(
             "bootstrapCounts": build_bootstrap_counts(),
         }
 
-    photos = [m.to_dict() for m in MediaResource.objects.all()]
+    from ..curation import settings_payload, tag_usage_counts
+
+    photo_qs = MediaResource.objects.all()
+    if user is None:
+        photo_qs = photo_qs.filter(status=STATUS_PUBLISHED)
+    photos = [m.to_dict() for m in photo_qs]
     categories = [c.to_dict() for c in PhotoCategory.objects.all()]
     tag_groups = [g.to_dict() for g in TagGroup.objects.all()]
     tags = [t.to_dict() for t in ControlledTag.objects.all()]
@@ -258,7 +265,9 @@ def build_bootstrap_payload(
     ai_catalogue = get_model_catalogue() if user else None
     docs_qs = KnowledgeDocument.objects.all()
     if user is None:
-        docs_qs = docs_qs.filter(visibility=KnowledgeDocument.VISIBILITY_PUBLIC)
+        docs_qs = docs_qs.filter(
+            visibility=KnowledgeDocument.VISIBILITY_PUBLIC, status=STATUS_PUBLISHED
+        )
     documents = [d.to_dict() for d in docs_qs]
     available_ollama_models = list_installed_ollama_models() if user else []
 
@@ -280,6 +289,8 @@ def build_bootstrap_payload(
         "aiJobs": ai_jobs,
         "aiCatalogue": ai_catalogue,
         "availableOllamaModels": available_ollama_models,
+        "settings": settings_payload(),
+        "tagUsage": tag_usage_counts() if user else {},
         "bootstrapCounts": {
             "photos": len(photos),
             "documents": len(documents),

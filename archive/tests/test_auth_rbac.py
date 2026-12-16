@@ -33,9 +33,9 @@ class AuthAndRbacTests(BaseArchiveTestCase):
         roles = set(CampusUser.objects.values_list("role", flat=True))
         self.assertEqual(roles, {CampusUser.ROLE_ADMIN, CampusUser.ROLE_ARCHIVE_MANAGER})
         self.assertEqual(MediaResource.objects.count(), 0)
-        self.assertEqual(PhotoCategory.objects.count(), 6)
+        self.assertEqual(PhotoCategory.objects.count(), 8)  # 6 leaf + Courses/Events parents
         self.assertGreaterEqual(ControlledTag.objects.count(), 25)
-        self.assertEqual(TagGroup.objects.count(), 5)
+        self.assertEqual(TagGroup.objects.count(), 6)  # person_role, appointment, faculty, wing, course, subject
         self.assertGreaterEqual(MetadataFieldConfig.objects.count(), 14)
 
         home = self.client.get("/")
@@ -118,7 +118,7 @@ class AuthAndRbacTests(BaseArchiveTestCase):
             data=json.dumps(
                 {
                     "username": "rathore",
-                    "displayName": "Maj. V. S. Rathore",
+                    "displayName": "Maj. V. S. Willow",
                     "password": "rathore123",
                     "department": "Signal Wing",
                 }

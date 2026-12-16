@@ -14,19 +14,31 @@ urlpatterns = [
     path("api/v1/auth/login", views.auth_login_view, name="api_login"),
     path("api/v1/auth/logout", views.auth_logout_view, name="api_logout"),
     path("api/v1/auth/me", views.auth_me_view, name="api_me"),
+    path("api/v1/auth/me/screen-options", views.screen_options_view, name="api_screen_options"),
+    path("api/v1/audit", views.audit_log_view, name="api_audit"),
+    # WordPress-style Settings & Bulk Actions
+    path("api/v1/settings", views.settings_view, name="api_settings"),
+    path("api/v1/bulk", views.bulk_action_view, name="api_bulk"),
     # Admin-Only Archive Manager User Management
     path("api/v1/users", views.users_collection_view, name="api_users"),
     path("api/v1/users/<str:username>", views.user_detail_view, name="api_user_detail"),
     # Archive Manager & Admin Photo Upload & Metadata Management
     path("api/v1/photos", views.photos_collection_view, name="api_photos"),
     path("api/v1/photos/analyze", views.analyze_photo_view, name="api_photo_analyze"),
+    path("api/v1/photos/ocr-queue", views.ocr_queue_view, name="api_photo_ocr_queue"),
     path("api/v1/photos/<str:photo_id>/rescan-ocr", views.photo_rescan_ocr_view, name="api_photo_rescan_ocr"),
+    path("api/v1/photos/<str:photo_id>/enhance", views.photo_enhance_view, name="api_photo_enhance"),
+    path("api/v1/photos/<str:photo_id>/crop", views.photo_crop_view, name="api_photo_crop"),
+    path("api/v1/people", views.people_collection_view, name="api_people"),
+    path("api/v1/people/rename", views.people_rename_view, name="api_people_rename"),
     path("api/v1/photos/<str:photo_id>", views.photo_detail_view, name="api_photo_detail"),
     # Archive Manager & Admin Categories Management
     path("api/v1/categories", views.categories_collection_view, name="api_categories"),
     path("api/v1/categories/<str:category_id>", views.category_detail_view, name="api_category_detail"),
     # Archive Manager & Admin Tags Management
     path("api/v1/tags", views.tags_collection_view, name="api_tags"),
+    path("api/v1/tags/merge", views.tags_merge_view, name="api_tags_merge"),
+    path("api/v1/tags/bulk", views.tags_bulk_view, name="api_tags_bulk"),
     path("api/v1/tags/<str:tag_id>", views.tag_detail_view, name="api_tag_detail"),
     # Admin-Configurable Tag Groups & Metadata Field Schema
     path("api/v1/tag-groups", views.tag_groups_collection_view, name="api_tag_groups"),
@@ -57,6 +69,9 @@ urlpatterns = [
     path("api/v1/ai/ollama-models", views.ai_ollama_models_view, name="api_ai_ollama_models"),
     path("api/v1/docs/analyze", views.analyze_doc_view, name="api_docs_analyze"),
     path("api/v1/docs", views.docs_collection_view, name="api_docs_collection"),
+    path("api/v1/videos", views.videos_collection_view, name="api_videos"),
     path("api/v1/docs/<str:doc_id>/rescan", views.doc_rescan_view, name="api_doc_rescan"),
+    path("api/v1/docs/<str:doc_id>/preview", views.doc_preview_view, name="api_doc_preview"),
+    path("api/v1/docs/<str:doc_id>/preview.pdf", views.doc_preview_pdf_view, name="api_doc_preview_pdf"),
     path("api/v1/docs/<str:doc_id>", views.doc_detail_view, name="api_doc_detail"),
 ]

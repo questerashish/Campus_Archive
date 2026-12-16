@@ -33,6 +33,7 @@ from .ocr_llm import (
     _detect_faculty_or_wing,
     _extract_json_block,
     _local_http_json,
+    _ollama_generate_json,
     _parse_date_parts,
     _split_course_and_batch,
     extract_ocr_text,
@@ -52,7 +53,17 @@ SUPPORTED_DOC_EXTENSIONS = {
     "md",
     "rtf",
     "odt",
+    # Scanned / handwritten pages uploaded as pictures (read with OCR, shown as pages)
+    "jpg",
+    "jpeg",
+    "png",
+    "gif",
+    "bmp",
+    "webp",
+    "tif",
+    "tiff",
 }
+IMAGE_DOC_EXTS = {"jpg", "jpeg", "png", "gif", "bmp", "webp", "tif", "tiff"}
 
 DOC_TYPES = [
     "Handbook / Manual",
@@ -107,7 +118,7 @@ def pick_configured_text_model(configured_hint: str = "") -> Optional[str]:
         for n in names:
             if n.lower() == hint.lower() or hint.lower() in n.lower():
                 return n
-    for pref in ("gemma2:2b", "qwen2:1.5b", "qwen2.5", "llama3", "gemma", "mistral", "phi"):
+    for pref in ("gemma2:2b", "qwen2:1.5b", "qwen2.5", "qwen3", "llama3", "gemma", "mistral", "phi"):
         for n in names:
             if pref in n.lower():
                 return n
@@ -444,8 +455,34 @@ def _extract_legacy_or_text_chunks(file_path: str, ext: str) -> Tuple[List[Dict[
     return chunks, {}, engine
 
 
+def _extract_image_chunks(file_path: str) -> Tuple[List[Dict[str, Any]], Dict[str, str], str]:
+    """Scanned or handwritten pages saved as pictures: OCR every page (multi-page TIFF too)."""
+    from PIL import Image, ImageSequence
+
+    chunks: List[Dict[str, Any]] = []
+    with Image.open(file_path) as im:
+        frames = list(ImageSequence.Iterator(im))[:60]
+        for i, frame in enumerate(frames, start=1):
+            with tempfile.NamedTemporaryFile(suffix=".png", delete=False) as tmp:
+                tmp_path = tmp.name
+            try:
+                frame.convert("RGB").save(tmp_path, "PNG")
+                text, _ = extract_ocr_text(tmp_path)
+            finally:
+                try:
+                    os.unlink(tmp_path)
+                except OSError:
+                    pass
+            text = (text or "").strip()
+            if text:
+                chunks.append({"chunkIndex": len(chunks) + 1, "locationLabel": f"Page {i}", "content": text})
+    return chunks, {}, "RapidOCR (image)"
+
+
 def extract_document_chunks(file_path: str, ext: str = "") -> Tuple[List[Dict[str, Any]], Dict[str, str], str]:
     low = (ext or Path(file_path).suffix.lstrip(".")).lower()
+    if low in IMAGE_DOC_EXTS:
+        return _extract_image_chunks(file_path)
     if low == "pdf":
         return _extract_pdf_chunks(file_path)
     if low == "docx":
@@ -471,6 +508,67 @@ def _guess_doc_type(ext: str, combined_lower: str) -> str:
     if "research" in combined_lower or "paper" in combined_lower or "abstract" in combined_lower:
         return "Research Paper / Article"
     return "Handbook / Manual"
+
+
+_IGNORED_DOC_AUTHORS = {"un-named", "unnamed", "unknown", "none", "n/a", "na", "admin", "user", "microsoft office user", "writer"}
+
+
+def _detect_doc_author(text: str, doc_meta: Dict[str, str]) -> str:
+    """Extract author name(s) from document header lines or embedded metadata."""
+    lines = [ln.strip() for ln in (text or "").splitlines()[:45] if ln.strip()]
+    for ln in lines:
+        m = re.match(
+            r"^(?:author(?:s)?|written\s+by|prepared\s+by|compiled\s+by|submitted\s+by|by)\s*[:\-]\s*(.+)$",
+            ln,
+            re.IGNORECASE,
+        )
+        if m:
+            cand = re.sub(r"\s+", " ", m.group(1)).strip(" .;-")
+            if cand and cand.lower() not in _IGNORED_DOC_AUTHORS and len(cand) <= 180:
+                return cand
+    meta_author = re.sub(r"\s+", " ", str((doc_meta or {}).get("author", "")).strip())
+    if meta_author and meta_author.lower() not in _IGNORED_DOC_AUTHORS and len(meta_author) <= 180:
+        return meta_author
+    return ""
+
+
+def merge_author_course_into_tags(
+    tags: List[str],
+    author: str = "",
+    course_name: str = "",
+    batch_number: str = "",
+) -> List[str]:
+    """Append non-empty author name(s) and course designation to tags without duplicates."""
+    out: List[str] = []
+    seen = set()
+
+    def _add(val: str) -> None:
+        clean = re.sub(r"\s+", " ", str(val or "")).strip()
+        if not clean:
+            return
+        low = clean.lower()
+        if low in seen:
+            return
+        seen.add(low)
+        out.append(clean)
+
+    for t in tags or []:
+        _add(t)
+
+    if author:
+        for part in re.split(r"[,;\n]+", author):
+            cand = part.strip()
+            if cand and cand.lower() not in _IGNORED_DOC_AUTHORS and len(cand) <= 120:
+                _add(cand)
+
+    c_clean = re.sub(r"\s+", " ", str(course_name or "")).strip()
+    b_clean = re.sub(r"\s+", " ", str(batch_number or "")).strip()
+    if c_clean:
+        _add(c_clean)
+        if b_clean and b_clean.lower() not in c_clean.lower():
+            _add(f"{c_clean} {b_clean}")
+
+    return out
 
 
 def analyze_document_offline(
@@ -515,6 +613,7 @@ def analyze_document_offline(
     fb_title = doc_meta.get("title") or doc_meta.get("pdfTitle") or first_line[:110] or stem_title.title() or "Archival Document"
     fb_summary = re.sub(r"\s+", " ", full_text)[:360].strip()
 
+    fb_author = _detect_doc_author(full_text, doc_meta)
     fb_tags = [doc_type, wing]
     if course_name:
         fb_tags.append(course_name)
@@ -531,6 +630,7 @@ def analyze_document_offline(
         prompt = (
             "You are cataloguing a military/academic document for the MCTE Mhow Knowledge Archive.\n"
             "Extract JSON strictly from the excerpt below. Never copy schema placeholder text and NEVER invent courses or dates missing from the text.\n"
+            "Extract `author` (person/wing names, comma-separated if multiple) and `courseName` (short course code/name like RC, JCP, TSOC, YO if written).\n"
             f"Available Wings: {json.dumps(wings)}\n"
             f"Available Document Types: {json.dumps(DOC_TYPES)}\n"
             f"Filename: {filename}\n"
@@ -539,22 +639,12 @@ def analyze_document_offline(
             '{"title": "", "docType": "", "author": "", "wing": "", "courseName": "", "batchNumber": "", '
             '"captureDate": "", "year": 0, "captureMonth": "", "summary": "", "tags": []}\n'
         )
-        gen = _local_http_json(
-            f"{_ollama_base_url()}/api/generate",
-            payload={
-                "model": model_name,
-                "prompt": prompt,
-                "stream": False,
-                "format": "json",
-                "options": {"temperature": 0.1, "num_predict": 600},
-            },
-            timeout=60,
+        parsed = _ollama_generate_json(
+            _ollama_base_url(), model_name, prompt, num_predict=600, timeout=60
         )
-        if gen:
-            parsed = _extract_json_block(str(gen.get("response", "")))
-            if parsed:
-                llm_raw = parsed
-                llm_source = f"Ollama Local LLM ({model_name})"
+        if parsed:
+            llm_raw = parsed
+            llm_source = f"Ollama Local LLM ({model_name})"
 
     src_compact = re.sub(r"[^a-z0-9]", "", combined.lower())
 
@@ -571,8 +661,17 @@ def analyze_document_offline(
     if raw_batch and re.sub(r"[^a-z0-9]", "", raw_batch.lower()) not in src_compact:
         raw_batch = ""
 
+    final_author = _safe_str(llm_raw.get("author")) or fb_author
+    final_course = course_name or raw_course
+    final_batch = batch_number or raw_batch
+
     raw_tags = llm_raw.get("tags") if isinstance(llm_raw.get("tags"), list) else []
-    merged_tags = list(dict.fromkeys([t for t in fb_tags + [str(x).strip() for x in raw_tags] if t]))
+    merged_tags = merge_author_course_into_tags(
+        fb_tags + [str(x).strip() for x in raw_tags],
+        author=final_author,
+        course_name=final_course,
+        batch_number=final_batch,
+    )
 
     acc_id = f"DOC-{year_val}-{re.sub(r'[^A-Z0-9]+', '', (course_desig or stem_title or 'ARCHIVE').upper())[:10]}"
     llm_doc_type = _safe_str(llm_raw.get("docType"))
@@ -582,10 +681,10 @@ def analyze_document_offline(
         "accessionId": acc_id,
         "title": _safe_str(llm_raw.get("title")) or fb_title,
         "docType": llm_doc_type,
-        "author": _safe_str(llm_raw.get("author")) or doc_meta.get("author", ""),
+        "author": final_author,
         "wing": _safe_str(llm_raw.get("wing")) or wing,
-        "courseName": course_name or raw_course,
-        "batchNumber": batch_number or raw_batch,
+        "courseName": final_course,
+        "batchNumber": final_batch,
         "captureDate": capture_date or _safe_str(llm_raw.get("captureDate")),
         "captureMonth": capture_month or _safe_str(llm_raw.get("captureMonth")),
         "year": int(llm_raw.get("year") or year_val) if str(llm_raw.get("year") or "").isdigit() else year_val,

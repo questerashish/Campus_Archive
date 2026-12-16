@@ -15,6 +15,7 @@ from typing import Any, Dict, List
 from django.db import transaction
 
 from .models import (
+    ArchiveSettings,
     AuditEventRecord,
     CampusUser,
     ControlledTag,
@@ -50,9 +51,29 @@ def record_audit_event(
 
 INITIAL_CATEGORIES: List[Dict[str, str]] = [
     {
+        "category_id": "CAT-COURSES",
+        "code": "COURSES",
+        "name": "Courses",
+        "slug": "courses",
+        "parent_id": "",
+        "wing": "Signal Wing",
+        "description": "Parent category for course portraits, instruction and engineering photographs.",
+    },
+    {
+        "category_id": "CAT-EVENTS",
+        "code": "EVENTS",
+        "name": "Events",
+        "slug": "events",
+        "parent_id": "",
+        "wing": "Parade Ground",
+        "description": "Parent category for parades, exercises and ceremonial events.",
+    },
+    {
         "category_id": "CAT-PORTRAIT",
         "code": "PORTRAIT",
         "name": "Course Portrait",
+        "slug": "course-portrait",
+        "parent_id": "CAT-COURSES",
         "wing": "Signal Wing",
         "description": "Official graduating batch portraits and faculty sittings on the Signal Wing steps.",
     },
@@ -60,6 +81,8 @@ INITIAL_CATEGORIES: List[Dict[str, str]] = [
         "category_id": "CAT-LAB",
         "code": "LAB",
         "name": "Laboratory & Instruction",
+        "slug": "laboratory-instruction",
+        "parent_id": "CAT-COURSES",
         "wing": "Faculty of Telecom",
         "description": "Telecommunication multiplexing, switching racks, and laboratory demonstrations.",
     },
@@ -67,6 +90,8 @@ INITIAL_CATEGORIES: List[Dict[str, str]] = [
         "category_id": "CAT-PARADE",
         "code": "PARADE",
         "name": "Ceremonial Parade",
+        "slug": "ceremonial-parade",
+        "parent_id": "CAT-EVENTS",
         "wing": "Parade Ground",
         "description": "Passing-out parades, guard of honour reviews, and Commandant inspections.",
     },
@@ -74,6 +99,8 @@ INITIAL_CATEGORIES: List[Dict[str, str]] = [
         "category_id": "CAT-FIELD",
         "code": "FIELD",
         "name": "Field Communications",
+        "slug": "field-communications",
+        "parent_id": "CAT-EVENTS",
         "wing": "Combat Wing",
         "description": "Tactical HF/VHF radio detachment drills and field network exercises.",
     },
@@ -81,6 +108,8 @@ INITIAL_CATEGORIES: List[Dict[str, str]] = [
         "category_id": "CAT-HERITAGE",
         "code": "HERITAGE",
         "name": "Campus Architecture",
+        "slug": "campus-architecture",
+        "parent_id": "",
         "wing": "Signal Wing",
         "description": "Sandstone heritage headquarters, clocktower, and historic campus grounds.",
     },
@@ -88,6 +117,8 @@ INITIAL_CATEGORIES: List[Dict[str, str]] = [
         "category_id": "CAT-SATCOM",
         "code": "SATCOM",
         "name": "SATCOM & Engineering",
+        "slug": "satcom-engineering",
+        "parent_id": "CAT-COURSES",
         "wing": "Faculty of Telecom",
         "description": "Satellite communication transponder alignment and postgraduate engineering.",
     },
@@ -97,6 +128,7 @@ INITIAL_TAG_GROUPS: List[Dict[str, Any]] = [
     {
         "group_id": "GRP-ROLE",
         "key": "person_role",
+        "content_types": ["course_photo"],
         "label": "Person Role",
         "scope": TagGroup.SCOPE_PERSON,
         "input_mode": TagGroup.INPUT_DROPDOWN_OTHER,
@@ -106,6 +138,7 @@ INITIAL_TAG_GROUPS: List[Dict[str, Any]] = [
     {
         "group_id": "GRP-APPOINTMENT",
         "key": "appointment",
+        "content_types": ["course_photo"],
         "label": "Appointment",
         "scope": TagGroup.SCOPE_PERSON,
         "input_mode": TagGroup.INPUT_DROPDOWN_OTHER,
@@ -115,6 +148,7 @@ INITIAL_TAG_GROUPS: List[Dict[str, Any]] = [
     {
         "group_id": "GRP-FACULTY",
         "key": "faculty",
+        "content_types": ["course_photo"],
         "label": "Faculty",
         "scope": TagGroup.SCOPE_PERSON,
         "input_mode": TagGroup.INPUT_DROPDOWN_OTHER,
@@ -124,6 +158,7 @@ INITIAL_TAG_GROUPS: List[Dict[str, Any]] = [
     {
         "group_id": "GRP-WING",
         "key": "wing",
+        "content_types": [],
         "label": "Wing / Department",
         "scope": TagGroup.SCOPE_PHOTO,
         "input_mode": TagGroup.INPUT_DROPDOWN_OTHER,
@@ -131,8 +166,19 @@ INITIAL_TAG_GROUPS: List[Dict[str, Any]] = [
         "sort_order": 4,
     },
     {
+        "group_id": "GRP-COURSE",
+        "key": "course",
+        "content_types": [],
+        "label": "Course",
+        "scope": TagGroup.SCOPE_PHOTO,
+        "input_mode": TagGroup.INPUT_DROPDOWN_OTHER,
+        "allow_inline_add": True,
+        "sort_order": 6,
+    },
+    {
         "group_id": "GRP-SUBJECT",
         "key": "subject",
+        "content_types": [],
         "label": "Subject & Event Tags",
         "scope": TagGroup.SCOPE_PHOTO,
         "input_mode": TagGroup.INPUT_COMMA_TAGS,
@@ -142,22 +188,22 @@ INITIAL_TAG_GROUPS: List[Dict[str, Any]] = [
 ]
 
 INITIAL_FIELD_CONFIGS: List[Dict[str, Any]] = [
-    {"field_id": "FLD-ACC", "field_key": "accessionId", "label": "Accession ID", "scope": "photo", "field_type": "text", "tag_group_key": "", "placeholder": "Accession ID", "required": True, "visible": True, "show_in_public_filter": False, "is_core": True, "sort_order": 10},
-    {"field_id": "FLD-TITLE", "field_key": "title", "label": "Photo Title", "scope": "photo", "field_type": "text", "tag_group_key": "", "placeholder": "Photo title", "required": True, "visible": True, "show_in_public_filter": False, "is_core": True, "sort_order": 20},
-    {"field_id": "FLD-CAT", "field_key": "category", "label": "Photo Category", "scope": "photo", "field_type": "dropdown_with_other", "tag_group_key": "", "placeholder": "", "required": True, "visible": True, "show_in_public_filter": True, "is_core": True, "sort_order": 30},
-    {"field_id": "FLD-WING", "field_key": "wing", "label": "Wing / Department", "scope": "photo", "field_type": "dropdown_with_other", "tag_group_key": "wing", "placeholder": "", "required": True, "visible": True, "show_in_public_filter": True, "is_core": True, "sort_order": 40},
-    {"field_id": "FLD-COURSE-NAME", "field_key": "courseName", "label": "Course", "scope": "photo", "field_type": "text", "tag_group_key": "", "placeholder": "Course", "required": False, "visible": True, "show_in_public_filter": True, "is_core": True, "sort_order": 50},
-    {"field_id": "FLD-BATCH", "field_key": "batchNumber", "label": "Batch", "scope": "photo", "field_type": "text", "tag_group_key": "", "placeholder": "Batch", "required": False, "visible": True, "show_in_public_filter": False, "is_core": True, "sort_order": 55},
-    {"field_id": "FLD-DATE", "field_key": "captureDate", "label": "Date Recorded", "scope": "photo", "field_type": "text", "tag_group_key": "", "placeholder": "YYYY-MM-DD", "required": False, "visible": True, "show_in_public_filter": False, "is_core": True, "sort_order": 60},
-    {"field_id": "FLD-YEAR", "field_key": "year", "label": "Year", "scope": "photo", "field_type": "number", "tag_group_key": "", "placeholder": "YYYY", "required": False, "visible": True, "show_in_public_filter": False, "is_core": True, "sort_order": 70},
-    {"field_id": "FLD-MONTH", "field_key": "captureMonth", "label": "Month", "scope": "photo", "field_type": "text", "tag_group_key": "", "placeholder": "Month", "required": False, "visible": True, "show_in_public_filter": False, "is_core": True, "sort_order": 80},
-    {"field_id": "FLD-CAPTION", "field_key": "caption", "label": "Caption & Archival Provenance", "scope": "photo", "field_type": "textarea", "tag_group_key": "", "placeholder": "Caption", "required": True, "visible": True, "show_in_public_filter": False, "is_core": True, "sort_order": 110},
-    {"field_id": "FLD-TAGS", "field_key": "tags", "label": "Tags (Comma-separated)", "scope": "photo", "field_type": "comma_tags", "tag_group_key": "subject", "placeholder": "Tags", "required": False, "visible": True, "show_in_public_filter": True, "is_core": True, "sort_order": 120},
+    {"field_id": "FLD-ACC", "field_key": "accessionId", "label": "Accession ID", "scope": "photo", "field_type": "text", "tag_group_key": "", "placeholder": "Accession ID", "required": True, "visible": True, "show_in_public_filter": False, "is_core": True, "applies_to_types": ["course_photo"], "sort_order": 10},
+    {"field_id": "FLD-TITLE", "field_key": "title", "label": "Photo Title", "scope": "photo", "field_type": "text", "tag_group_key": "", "placeholder": "Photo title", "required": True, "visible": True, "show_in_public_filter": False, "is_core": True, "applies_to_types": ["course_photo", "event_photo"], "sort_order": 20},
+    {"field_id": "FLD-CAT", "field_key": "category", "label": "Photo Category", "scope": "photo", "field_type": "dropdown_with_other", "tag_group_key": "", "placeholder": "", "required": True, "visible": True, "show_in_public_filter": True, "is_core": True, "applies_to_types": ["course_photo", "event_photo"], "sort_order": 30},
+    {"field_id": "FLD-WING", "field_key": "wing", "label": "Wing / Department", "scope": "photo", "field_type": "dropdown_with_other", "tag_group_key": "wing", "placeholder": "", "required": True, "visible": True, "show_in_public_filter": True, "is_core": True, "applies_to_types": ["course_photo"], "sort_order": 40},
+    {"field_id": "FLD-COURSE-NAME", "field_key": "courseName", "label": "Course", "scope": "photo", "field_type": "text", "tag_group_key": "", "placeholder": "Course", "required": False, "visible": True, "show_in_public_filter": True, "is_core": True, "applies_to_types": ["course_photo", "event_photo"], "sort_order": 50},
+    {"field_id": "FLD-BATCH", "field_key": "batchNumber", "label": "Batch", "scope": "photo", "field_type": "text", "tag_group_key": "", "placeholder": "Batch", "required": False, "visible": True, "show_in_public_filter": False, "is_core": True, "applies_to_types": ["course_photo"], "sort_order": 55},
+    {"field_id": "FLD-DATE", "field_key": "captureDate", "label": "Date Recorded", "scope": "photo", "field_type": "text", "tag_group_key": "", "placeholder": "YYYY-MM-DD", "required": False, "visible": True, "show_in_public_filter": False, "is_core": True, "applies_to_types": ["course_photo"], "sort_order": 60},
+    {"field_id": "FLD-YEAR", "field_key": "year", "label": "Year", "scope": "photo", "field_type": "number", "tag_group_key": "", "placeholder": "YYYY", "required": False, "visible": True, "show_in_public_filter": False, "is_core": True, "applies_to_types": ["course_photo", "event_photo"], "sort_order": 70},
+    {"field_id": "FLD-MONTH", "field_key": "captureMonth", "label": "Month", "scope": "photo", "field_type": "text", "tag_group_key": "", "placeholder": "Month", "required": False, "visible": True, "show_in_public_filter": False, "is_core": True, "applies_to_types": ["course_photo", "event_photo"], "sort_order": 80},
+    {"field_id": "FLD-CAPTION", "field_key": "caption", "label": "Caption & Archival Provenance", "scope": "photo", "field_type": "textarea", "tag_group_key": "", "placeholder": "Caption", "required": True, "visible": True, "show_in_public_filter": False, "is_core": True, "applies_to_types": ["course_photo"], "sort_order": 110},
+    {"field_id": "FLD-TAGS", "field_key": "tags", "label": "Tags (Comma-separated)", "scope": "photo", "field_type": "comma_tags", "tag_group_key": "subject", "placeholder": "Tags", "required": False, "visible": True, "show_in_public_filter": True, "is_core": True, "applies_to_types": ["course_photo", "event_photo"], "sort_order": 120},
     # Person-cell configurable fields
-    {"field_id": "FLD-P-ROLE", "field_key": "role", "label": "Role", "scope": "person_cell", "field_type": "dropdown_with_other", "tag_group_key": "person_role", "placeholder": "", "required": True, "visible": True, "show_in_public_filter": False, "is_core": True, "sort_order": 10},
-    {"field_id": "FLD-P-APPT", "field_key": "appointment", "label": "Appointment", "scope": "person_cell", "field_type": "dropdown_with_other", "tag_group_key": "appointment", "placeholder": "Select or + Other...", "required": False, "visible": True, "show_in_public_filter": False, "is_core": True, "sort_order": 20},
-    {"field_id": "FLD-P-FAC", "field_key": "faculty", "label": "Faculty", "scope": "person_cell", "field_type": "dropdown_with_other", "tag_group_key": "faculty", "placeholder": "Select or + Other...", "required": False, "visible": True, "show_in_public_filter": False, "is_core": True, "sort_order": 30},
-    {"field_id": "FLD-P-TAGS", "field_key": "personTags", "label": "Other Tags (comma-sep)", "scope": "person_cell", "field_type": "comma_tags", "tag_group_key": "subject", "placeholder": "Tags", "required": False, "visible": True, "show_in_public_filter": False, "is_core": True, "sort_order": 40},
+    {"field_id": "FLD-P-ROLE", "field_key": "role", "label": "Role", "scope": "person_cell", "field_type": "dropdown_with_other", "tag_group_key": "person_role", "placeholder": "", "required": True, "visible": True, "show_in_public_filter": False, "is_core": True, "applies_to_types": ["course_photo"], "sort_order": 10},
+    {"field_id": "FLD-P-APPT", "field_key": "appointment", "label": "Appointment", "scope": "person_cell", "field_type": "dropdown_with_other", "tag_group_key": "appointment", "placeholder": "Select or + Other...", "required": False, "visible": True, "show_in_public_filter": False, "is_core": True, "applies_to_types": ["course_photo"], "sort_order": 20},
+    {"field_id": "FLD-P-FAC", "field_key": "faculty", "label": "Faculty", "scope": "person_cell", "field_type": "dropdown_with_other", "tag_group_key": "faculty", "placeholder": "Select or + Other...", "required": False, "visible": True, "show_in_public_filter": False, "is_core": True, "applies_to_types": ["course_photo"], "sort_order": 30},
+    {"field_id": "FLD-P-TAGS", "field_key": "personTags", "label": "Other Tags (comma-sep)", "scope": "person_cell", "field_type": "comma_tags", "tag_group_key": "subject", "placeholder": "Tags", "required": False, "visible": True, "show_in_public_filter": False, "is_core": True, "applies_to_types": ["course_photo"], "sort_order": 40},
 ]
 
 INITIAL_TAGS: List[Dict[str, Any]] = [
@@ -218,7 +264,7 @@ def ensure_archive_seeded(force_reset: bool = False) -> None:
             CampusUser.objects.create(
                 user_id="usr-admin",
                 username="admin",
-                display_name="Brig. R. K. Verma",
+                display_name="Administrator",
                 role=CampusUser.ROLE_ADMIN,
                 department="Command & Signal Wing",
                 active=True,
@@ -229,18 +275,18 @@ def ensure_archive_seeded(force_reset: bool = False) -> None:
             CampusUser.objects.create(
                 user_id="usr-manager-01",
                 username="manager",
-                display_name="Col. S. P. Kulkarni",
+                display_name="Archive Manager",
                 role=CampusUser.ROLE_ARCHIVE_MANAGER,
                 department="Signal Wing",
                 active=True,
                 password_hash=hash_password("manager123"),
             )
 
-        if not CampusUser.objects.filter(username="tiwari").exists():
+        if not CampusUser.objects.filter(username="manager2").exists():
             CampusUser.objects.create(
                 user_id="usr-manager-02",
-                username="tiwari",
-                display_name="Hav. R. K. Tiwari",
+                username="manager2",
+                display_name="Archive Manager 2",
                 role=CampusUser.ROLE_ARCHIVE_MANAGER,
                 department="Faculty of Telecom",
                 active=True,
@@ -276,6 +322,8 @@ def ensure_archive_seeded(force_reset: bool = False) -> None:
         for tag in INITIAL_TAGS:
             ControlledTag.objects.get_or_create(code=tag["code"], defaults=tag)
 
+    ArchiveSettings.objects.get_or_create(settings_id="default")
+
     if MediaResource.objects.count() == 0:
         for photo in INITIAL_PHOTOS:
             MediaResource.objects.create(
@@ -292,7 +340,7 @@ def ensure_archive_seeded(force_reset: bool = False) -> None:
             admin_user,
             "ARCHIVE_INITIALIZED",
             "MCTE-ARCHIVE",
-            "Initialized MCTE Mhow Archive with Admin and Archive Manager accounts, 6 categories, and 8 tags (no dummy photos).",
+            "Initialized MCTE Mhow Archive with Admin and Archive Manager accounts, hierarchical categories, scoped tag groups and default settings (no dummy photos).",
         )
 
     from .ai_gateway import seed_ai_gateway_defaults

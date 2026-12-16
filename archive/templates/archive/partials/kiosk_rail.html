@@ -12,6 +12,9 @@
       <button type="button" id="nav-carousel" class="rail-btn active" onclick="switchView('carousel')" title="Home">
         <span class="material-symbols-outlined">photo_library</span>
       </button>
+      <button type="button" id="nav-search" class="rail-btn" onclick="switchView('search')" title="Search Everything — course photos, event photos &amp; documents">
+        <span class="material-symbols-outlined">travel_explore</span>
+      </button>
       <button type="button" id="nav-archive" class="rail-btn" onclick="switchView('archive')" title="All Photos">
         <span class="material-symbols-outlined">grid_view</span>
       </button>
@@ -49,6 +52,26 @@
         style="{% if not current_user or current_user.role != 'admin' %}display:none;{% endif %}"
       >
         <span class="material-symbols-outlined">tune</span>
+      </button>
+      <button
+        type="button"
+        id="nav-enhance"
+        class="rail-btn"
+        onclick="switchView('enhance')"
+        title="Photo Enhance &amp; Restoration (Admin Only)"
+        style="{% if not current_user or current_user.role != 'admin' %}display:none;{% endif %}"
+      >
+        <span class="material-symbols-outlined">auto_fix_high</span>
+      </button>
+      <button
+        type="button"
+        id="nav-settings"
+        class="rail-btn"
+        onclick="switchView('settings')"
+        title="Archive Settings (Admin Only)"
+        style="{% if not current_user or current_user.role != 'admin' %}display:none;{% endif %}"
+      >
+        <span class="material-symbols-outlined">settings</span>
       </button>
     </div>
 

@@ -58,6 +58,17 @@
             <select id="gallery-tag-filter" class="select-control" onchange="onFilterControlChange('gallery')" aria-label="Filter by tag">
               <option value="">All Tags</option>
             </select>
+            <select id="gallery-year-filter" class="select-control" onchange="onFilterControlChange('gallery')" aria-label="Filter by year">
+              <option value="">All Years</option>
+            </select>
+            <select id="gallery-sort" class="select-control" onchange="onFilterControlChange('gallery')" aria-label="Sort photographs">
+              <option value="">Sort: Default</option>
+              <option value="newest">Sort: Newest first</option>
+              <option value="oldest">Sort: Oldest first</option>
+              <option value="course">Sort: Course (A–Z)</option>
+              <option value="wing">Sort: Faculty / Wing (A–Z)</option>
+              <option value="title">Sort: Title (A–Z)</option>
+            </select>
             <button type="button" class="btn-outline" onclick="clearGalleryFilters()">
               <span class="material-symbols-outlined" style="font-size:17px;">filter_alt_off</span>
               <span>Clear</span>
@@ -66,6 +77,7 @@
         </div>
 
         <div id="gallery-grid" class="card-grid"></div>
+        <div id="gallery-pagination" class="pagination-bar"></div>
       </div>
     </section>
 

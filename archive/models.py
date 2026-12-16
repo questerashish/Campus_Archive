@@ -14,6 +14,31 @@ from django.contrib.auth.hashers import check_password, make_password
 from django.db import models
 
 
+# WordPress-style publish workflow shared by photos & documents.
+STATUS_DRAFT = "draft"
+STATUS_PENDING = "pending"
+STATUS_PUBLISHED = "published"
+STATUS_TRASH = "trash"
+POST_STATUSES = (STATUS_DRAFT, STATUS_PENDING, STATUS_PUBLISHED, STATUS_TRASH)
+
+# Content types used by TagGroup.content_types / ControlledTag.content_types /
+# MetadataFieldConfig.applies_to_types ("Show When" rules). Empty list or "*" = all.
+CONTENT_COURSE_PHOTO = "course_photo"
+CONTENT_EVENT_PHOTO = "event_photo"
+CONTENT_DOCUMENT = "document"
+CONTENT_TYPES = (CONTENT_COURSE_PHOTO, CONTENT_EVENT_PHOTO, CONTENT_DOCUMENT)
+
+_COURSE_CATEGORY_NAMES = {"course portrait", "laboratory & instruction", "satcom & engineering"}
+
+
+def photo_content_type(category: str) -> str:
+    """Mirrors `isCoursePhoto()` in core.js: course/lab categories are Course Photos."""
+    low = (category or "").strip().lower()
+    if low in _COURSE_CATEGORY_NAMES or "course" in low or "lab" in low:
+        return CONTENT_COURSE_PHOTO
+    return CONTENT_EVENT_PHOTO
+
+
 def hash_password(raw_password: str) -> str:
     return make_password(raw_password)
 
@@ -40,6 +65,8 @@ class CampusUser(models.Model):
     department = models.CharField(max_length=120, default="Signal Wing")
     active = models.BooleanField(default=True)
     password_hash = models.CharField(max_length=128)
+    # Per-user "Screen Options" (visible columns, items per page, grid/list view).
+    screen_options = models.JSONField(default=dict, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -62,6 +89,7 @@ class CampusUser(models.Model):
             "roleLabel": "Admin" if self.role == self.ROLE_ADMIN else "Archive Manager",
             "department": self.department,
             "active": self.active,
+            "screenOptions": self.screen_options or {},
         }
 
     def __str__(self) -> str:
@@ -72,6 +100,8 @@ class PhotoCategory(models.Model):
     category_id = models.CharField(max_length=64, unique=True)
     code = models.CharField(max_length=64, unique=True)
     name = models.CharField(max_length=160)
+    slug = models.CharField(max_length=140, blank=True, default="")
+    parent_id = models.CharField(max_length=64, blank=True, default="")
     wing = models.CharField(max_length=120, default="Signal Wing")
     description = models.TextField(blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
@@ -84,6 +114,8 @@ class PhotoCategory(models.Model):
             "id": self.category_id,
             "code": self.code,
             "name": self.name,
+            "slug": self.slug or self.name.lower().replace(" ", "-"),
+            "parentId": self.parent_id or "",
             "wing": self.wing,
             "description": self.description,
         }
@@ -115,6 +147,7 @@ class TagGroup(models.Model):
         max_length=32, choices=INPUT_CHOICES, default=INPUT_DROPDOWN_OTHER
     )
     allow_inline_add = models.BooleanField(default=True)
+    content_types = models.JSONField(default=list, blank=True)
     sort_order = models.IntegerField(default=10)
 
     class Meta:
@@ -128,6 +161,7 @@ class TagGroup(models.Model):
             "scope": self.scope,
             "inputMode": self.input_mode,
             "allowInlineAdd": self.allow_inline_add,
+            "contentTypes": self.content_types or ["*"],
             "sortOrder": self.sort_order,
         }
 
@@ -142,6 +176,8 @@ class ControlledTag(models.Model):
     applies_to_role = models.CharField(max_length=32, blank=True, default="")
     code = models.CharField(max_length=120, unique=True)
     canonical_label = models.CharField(max_length=160)
+    slug = models.CharField(max_length=140, blank=True, default="")
+    content_types = models.JSONField(default=list, blank=True)
     synonyms = models.JSONField(default=list, blank=True)
     status = models.CharField(max_length=32, default="active")
 
@@ -156,6 +192,8 @@ class ControlledTag(models.Model):
             "appliesToRole": self.applies_to_role or "",
             "code": self.code,
             "canonicalLabel": self.canonical_label,
+            "slug": self.slug or self.canonical_label.lower().replace(" ", "-"),
+            "contentTypes": self.content_types or ["*"],
             "synonyms": self.synonyms or [],
             "status": self.status,
         }
@@ -196,6 +234,7 @@ class MetadataFieldConfig(models.Model):
     visible = models.BooleanField(default=True)
     show_in_public_filter = models.BooleanField(default=False)
     is_core = models.BooleanField(default=False)
+    applies_to_types = models.JSONField(default=list, blank=True)
     sort_order = models.IntegerField(default=100)
 
     class Meta:
@@ -214,11 +253,17 @@ class MetadataFieldConfig(models.Model):
             "visible": self.visible,
             "showInPublicFilter": self.show_in_public_filter,
             "isCore": self.is_core,
+            "appliesToTypes": self.applies_to_types or ["*"],
             "sortOrder": self.sort_order,
         }
 
     def __str__(self) -> str:
         return f"{self.label} [{self.scope}:{self.field_key}]"
+
+
+# Keys kept inside MediaResource.custom_metadata for internal bookkeeping (crop original, background
+# OCR queue). They are never shown as custom fields, never indexed, and survive metadata edits.
+PHOTO_SYSTEM_META_KEYS = ("originalImageUrl", "cropBox", "ocrQueue")
 
 
 class MediaResource(models.Model):
@@ -243,14 +288,26 @@ class MediaResource(models.Model):
     format_caption = models.CharField(max_length=160, blank=True, default="")
     original_checksum = models.CharField(max_length=128)
     uploaded_by = models.CharField(max_length=64, default="manager")
+    status = models.CharField(max_length=24, default="published", db_index=True)
+    trashed_at = models.CharField(max_length=64, blank=True, default="")
+    categories = models.JSONField(default=list, blank=True)
     tags = models.JSONField(default=list, blank=True)
     named_roll = models.JSONField(default=dict, blank=True)
     custom_metadata = models.JSONField(default=dict, blank=True)
+    # "image" (default) or "video". Videos are only stored and played: no OCR / AI analysis.
+    # For a video, image_url holds its poster frame and media_url the video file itself.
+    media_type = models.CharField(max_length=16, default="image", db_index=True)
+    media_url = models.TextField(blank=True, default="")
+    duration_sec = models.FloatField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:
         ordering = ["-year", "accession_id"]
+
+    @property
+    def is_video(self) -> bool:
+        return self.media_type == "video"
 
     def to_dict(self) -> Dict[str, Any]:
         combined_course = self.course_designation or " ".join(
@@ -259,6 +316,9 @@ class MediaResource(models.Model):
         image_filename = ""
         if (self.image_url or "").startswith("/uploads/"):
             image_filename = self.image_url.rsplit("/", 1)[-1]
+        cats = list(self.categories or [])
+        if self.category and self.category not in cats:
+            cats.insert(0, self.category)
         return {
             "id": self.resource_id,
             "accessionId": self.accession_id,
@@ -269,6 +329,8 @@ class MediaResource(models.Model):
             "fallbackImageUrl": self.fallback_image_url
             or "/src/assets/images/archive_campus_arch_1975_1796666730555.jpg",
             "category": self.category,
+            "categories": cats,
+            "contentType": photo_content_type(self.category),
             "captureDate": self.capture_date,
             "captureMonth": self.capture_month,
             "year": self.year,
@@ -280,10 +342,18 @@ class MediaResource(models.Model):
             "location": self.location,
             "originalChecksum": self.original_checksum,
             "uploadedBy": self.uploaded_by,
+            "status": self.status or "published",
+            "trashedAt": self.trashed_at or "",
             "tags": self.tags or [],
             "namedRoll": self.named_roll
             or {"sitting": [], "standing1": [], "standing2": []},
-            "customMetadata": self.custom_metadata or {},
+            # User-facing custom fields only; internal bookkeeping keys are exposed separately.
+            "customMetadata": {k: v for k, v in (self.custom_metadata or {}).items() if k not in PHOTO_SYSTEM_META_KEYS},
+            "originalImageUrl": str((self.custom_metadata or {}).get("originalImageUrl") or ""),
+            "ocrQueue": (self.custom_metadata or {}).get("ocrQueue") or None,
+            "mediaType": self.media_type or "image",
+            "videoUrl": self.media_url if self.media_type == "video" else "",
+            "durationSec": self.duration_sec,
         }
 
     def __str__(self) -> str:
@@ -581,6 +651,9 @@ class KnowledgeDocument(models.Model):
     )
     indexing_status = models.CharField(max_length=24, default=INDEX_READY)
     uploaded_by = models.CharField(max_length=64, default="manager")
+    status = models.CharField(max_length=24, default="published", db_index=True)
+    trashed_at = models.CharField(max_length=64, blank=True, default="")
+    categories = models.JSONField(default=list, blank=True)
     tags = models.JSONField(default=list, blank=True)
     custom_metadata = models.JSONField(default=dict, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
@@ -612,6 +685,9 @@ class KnowledgeDocument(models.Model):
             "visibility": self.visibility,
             "indexingStatus": self.indexing_status,
             "uploadedBy": self.uploaded_by,
+            "status": self.status or "published",
+            "trashedAt": self.trashed_at or "",
+            "categories": self.categories or [],
             "tags": self.tags or [],
             "customMetadata": self.custom_metadata or {},
         }
@@ -641,4 +717,52 @@ class KnowledgeChunk(models.Model):
             "chunkIndex": self.chunk_index,
             "locationLabel": self.location_label,
             "content": self.content,
+        }
+
+
+class ArchiveSettings(models.Model):
+    """WordPress-style global archive settings singleton."""
+
+    settings_id = models.CharField(max_length=32, unique=True, default="default")
+    # General
+    site_title = models.CharField(max_length=160, default="MCTE DIGITAL ARCHIVE")
+    default_wing = models.CharField(max_length=120, default="Faculty of Combat Communication & Electronic Warfare (FCC&EW)")
+    default_location = models.CharField(max_length=120, default="Mhow, MP")
+    default_year = models.IntegerField(default=2026)
+    # Media & Naming
+    rename_pattern = models.CharField(max_length=120, default="{tag1}_{tag2}_{month}")
+    max_upload_mb = models.IntegerField(default=50)
+    default_enhance_preset = models.CharField(max_length=64, default="archival_restore")
+    # Reading & Kiosk
+    carousel_autoplay = models.BooleanField(default=True)
+    carousel_interval_ms = models.IntegerField(default=5000)
+    default_zoom_mode = models.CharField(max_length=32, default="contain")
+    items_per_page = models.IntegerField(default=24)
+    default_doc_visibility = models.CharField(max_length=24, default="public")
+    # AI & OCR
+    auto_ocr_on_upload = models.BooleanField(default=True)
+    auto_tag_author_course = models.BooleanField(default=True)
+    default_post_status = models.CharField(max_length=24, default="published")
+    bulk_upload_status = models.CharField(max_length=24, default="draft")
+    updated_at = models.DateTimeField(auto_now=True)
+
+    def to_dict(self) -> Dict[str, Any]:
+        return {
+            "id": self.settings_id,
+            "siteTitle": self.site_title,
+            "defaultWing": self.default_wing,
+            "defaultLocation": self.default_location,
+            "defaultYear": self.default_year,
+            "renamePattern": self.rename_pattern,
+            "maxUploadMb": self.max_upload_mb,
+            "defaultEnhancePreset": self.default_enhance_preset,
+            "carouselAutoplay": self.carousel_autoplay,
+            "carouselIntervalMs": self.carousel_interval_ms,
+            "defaultZoomMode": self.default_zoom_mode,
+            "itemsPerPage": self.items_per_page,
+            "defaultDocVisibility": self.default_doc_visibility,
+            "autoOcrOnUpload": self.auto_ocr_on_upload,
+            "autoTagAuthorCourse": self.auto_tag_author_course,
+            "defaultPostStatus": self.default_post_status,
+            "bulkUploadStatus": self.bulk_upload_status,
         }

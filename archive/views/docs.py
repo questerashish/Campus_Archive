@@ -23,7 +23,17 @@ from ..doc_extractor import (
     analyze_document_offline,
     compute_text_embedding,
     list_installed_ollama_models,
+    merge_author_course_into_tags,
     pick_configured_embed_model,
+)
+from ..curation import (
+    get_archive_settings,
+    clean_accession_id,
+    normalize_initial_status,
+    unique_accession_id,
+    normalize_status,
+    set_item_status,
+    upload_too_large,
 )
 from ..face_recognition import cosine_similarity
 from ..models import (
@@ -85,7 +95,10 @@ def serve_doc_file_view(request: HttpRequest, doc_path: str) -> HttpResponse:
     if target.is_relative_to(base) and target.is_file():
         rel_url = f"/docs/{target.relative_to(base).as_posix()}"
         doc = KnowledgeDocument.objects.filter(file_url=rel_url).first()
-        if doc and doc.visibility == KnowledgeDocument.VISIBILITY_STAFF_ONLY:
+        if doc and (
+            doc.visibility == KnowledgeDocument.VISIBILITY_STAFF_ONLY
+            or doc.status != "published"
+        ):
             if not resolve_authenticated_user(request):
                 return JsonResponse(
                     {
@@ -99,7 +112,7 @@ def serve_doc_file_view(request: HttpRequest, doc_path: str) -> HttpResponse:
         base_dir=base,
         rel_path=doc_path,
         allowed_exts=SUPPORTED_DOC_EXTENSIONS,
-        inline_exts={"pdf", "txt", "md", "csv"},
+        inline_exts={"pdf", "txt", "md", "csv", "jpg", "jpeg", "png", "gif", "bmp", "webp"},
         mime_overrides=EXT_TO_DOC_MIME,
         not_found_msg="Document file not found",
     )
@@ -178,11 +191,17 @@ def docs_collection_view(request: HttpRequest) -> JsonResponse:
         vis_f = request.GET.get("visibility", "").strip().lower()
         want_semantic = request.GET.get("semantic", "true").strip().lower() != "false"
 
+        status_f = request.GET.get("status", "").strip().lower()
         qs = KnowledgeDocument.objects.all()
         if actor is None:
-            qs = qs.filter(visibility=KnowledgeDocument.VISIBILITY_PUBLIC)
-        elif vis_f in (KnowledgeDocument.VISIBILITY_PUBLIC, KnowledgeDocument.VISIBILITY_STAFF_ONLY):
-            qs = qs.filter(visibility=vis_f)
+            qs = qs.filter(visibility=KnowledgeDocument.VISIBILITY_PUBLIC, status="published")
+        else:
+            if vis_f in (KnowledgeDocument.VISIBILITY_PUBLIC, KnowledgeDocument.VISIBILITY_STAFF_ONLY):
+                qs = qs.filter(visibility=vis_f)
+            if status_f in ("draft", "pending", "published", "trash"):
+                qs = qs.filter(status=status_f)
+            elif status_f != "any":
+                qs = qs.exclude(status="trash")
 
         docs = list(qs)
         fts_hits = search_documents_fts(q_raw) if q_raw else None
@@ -321,6 +340,10 @@ def docs_collection_view(request: HttpRequest) -> JsonResponse:
         body = parse_request_payload(request)
         uploaded_file = request.FILES.get("file")
         file_data_url = str(body.get("fileDataUrl") or body.get("fileUrl") or "").strip()
+        site_cfg = get_archive_settings()
+        too_big = upload_too_large(uploaded_file, file_data_url)
+        if too_big:
+            return JsonResponse({"error": "FILE_TOO_LARGE", "message": too_big}, status=413)
         original_filename = (
             (uploaded_file.name if uploaded_file else "")
             or str(body.get("originalFileName") or body.get("fileName") or "").strip()
@@ -346,15 +369,23 @@ def docs_collection_view(request: HttpRequest) -> JsonResponse:
             year = datetime.now(timezone.utc).year
         summary = str(body.get("summary", "")).strip()
         tags = normalize_tag_list(body.get("tags", []))
-        visibility = str(body.get("visibility", KnowledgeDocument.VISIBILITY_PUBLIC)).strip()
+        if site_cfg.auto_tag_author_course:
+            tags = merge_author_course_into_tags(
+                tags,
+                author=author,
+                course_name=course_name,
+                batch_number=batch_number,
+            )
+        visibility = str(
+            body.get("visibility", site_cfg.default_doc_visibility or KnowledgeDocument.VISIBILITY_PUBLIC)
+        ).strip()
         if visibility not in (KnowledgeDocument.VISIBILITY_PUBLIC, KnowledgeDocument.VISIBILITY_STAFF_ONLY):
             visibility = KnowledgeDocument.VISIBILITY_PUBLIC
 
-        accession_id = str(body.get("accessionId", "")).strip()
+        accession_id = clean_accession_id(body.get("accessionId", ""))
         if not accession_id:
             accession_id = f"DOC-{year}-{uuid.uuid4().hex[:5].upper()}"
-        if KnowledgeDocument.objects.filter(accession_id=accession_id).exists():
-            accession_id = f"{accession_id}-{uuid.uuid4().hex[:4].upper()}"
+        accession_id = unique_accession_id(accession_id, model=KnowledgeDocument)
 
         if uploaded_file is None and not file_data_url:
             return JsonResponse(
@@ -404,6 +435,10 @@ def docs_collection_view(request: HttpRequest) -> JsonResponse:
             visibility=visibility,
             indexing_status=KnowledgeDocument.INDEX_PENDING,
             uploaded_by=actor.username,
+            status=normalize_initial_status(body.get("status"), site_cfg.default_post_status or "published"),
+            categories=[
+                str(c).strip() for c in (body.get("categories") or []) if str(c).strip()
+            ] if isinstance(body.get("categories"), list) else [],
             tags=tags,
             custom_metadata=custom_meta,
         )
@@ -434,6 +469,78 @@ def docs_collection_view(request: HttpRequest) -> JsonResponse:
     return JsonResponse({"error": "METHOD_NOT_ALLOWED"}, status=405)
 
 
+def _doc_view_denied(request: HttpRequest, doc: KnowledgeDocument) -> Optional[JsonResponse]:
+    """Same rule as the file itself: Staff-Only or unpublished documents need a signed-in user."""
+    if resolve_authenticated_user(request):
+        return None
+    if doc.visibility == KnowledgeDocument.VISIBILITY_STAFF_ONLY or doc.status != "published":
+        return JsonResponse(
+            {"error": "UNAUTHENTICATED", "message": "Staff sign-in required for Staff-Only documents."},
+            status=401,
+        )
+    return None
+
+
+def _doc_local_file(doc: KnowledgeDocument) -> Optional[Path]:
+    url = doc.file_url or ""
+    if not url.startswith("/docs/"):
+        return None
+    base = docs_base_dir()
+    target = (base / url[len("/docs/"):]).resolve()
+    return target if target.is_relative_to(base) and target.is_file() else None
+
+
+def _doc_preview(doc: KnowledgeDocument) -> Optional[Dict[str, Any]]:
+    from ..doc_preview import build_preview
+
+    path = _doc_local_file(doc)
+    if path is None:
+        return None
+    chunks = [c.to_dict() for c in KnowledgeChunk.objects.filter(doc_id=doc.doc_id)]
+    # Converted PDFs live OUTSIDE the public /docs/ folder so they are only reachable through the checks below.
+    convert_dir = docs_base_dir().parent / "doc_previews"
+    return build_preview(str(path), doc.file_ext or path.suffix.lstrip("."), chunks, convert_dir=convert_dir)
+
+
+def doc_preview_view(request: HttpRequest, doc_id: str) -> JsonResponse:
+    """`GET /api/v1/docs/<id>/preview` → how to show this document on the site (any format)."""
+    if request.method != "GET":
+        return JsonResponse({"error": "METHOD_NOT_ALLOWED"}, status=405)
+    doc = KnowledgeDocument.objects.filter(doc_id=doc_id).first()
+    if not doc or doc.status == "trash" and not resolve_authenticated_user(request):
+        return JsonResponse({"error": "DOC_NOT_FOUND"}, status=404)
+    denied = _doc_view_denied(request, doc)
+    if denied:
+        return denied
+    result = _doc_preview(doc)
+    if result is None:
+        return JsonResponse({"error": "FILE_NOT_FOUND", "message": "The original file is not on this computer."}, status=404)
+    if result["kind"] == "pdf":
+        url = f"/api/v1/docs/{doc.doc_id}/preview.pdf" if result.get("converted") else doc.file_url
+        return JsonResponse({"kind": "pdf", "url": url, "converted": bool(result.get("converted"))})
+    return JsonResponse({"kind": "html", "html": result["html"], "note": result.get("note", "")})
+
+
+def doc_preview_pdf_view(request: HttpRequest, doc_id: str) -> HttpResponse:
+    """Serves the LibreOffice-converted PDF of an office file (only exists when LibreOffice is installed)."""
+    from django.http import FileResponse
+
+    doc = KnowledgeDocument.objects.filter(doc_id=doc_id).first()
+    if not doc:
+        return JsonResponse({"error": "DOC_NOT_FOUND"}, status=404)
+    denied = _doc_view_denied(request, doc)
+    if denied:
+        return denied
+    result = _doc_preview(doc)
+    pdf_path = result.get("pdfPath") if result else None
+    if not pdf_path or not Path(pdf_path).is_file():
+        return JsonResponse({"error": "PREVIEW_NOT_AVAILABLE"}, status=404)
+    resp = FileResponse(open(pdf_path, "rb"), content_type="application/pdf")
+    resp["Content-Disposition"] = f'inline; filename="{Path(doc.file_name or "document").stem}.pdf"'
+    resp["X-Content-Type-Options"] = "nosniff"
+    return resp
+
+
 def doc_detail_view(request: HttpRequest, doc_id: str) -> JsonResponse:
     doc = KnowledgeDocument.objects.filter(doc_id=doc_id).first()
     if not doc:
@@ -441,7 +548,9 @@ def doc_detail_view(request: HttpRequest, doc_id: str) -> JsonResponse:
 
     if request.method == "GET":
         actor = resolve_authenticated_user(request)
-        if doc.visibility == KnowledgeDocument.VISIBILITY_STAFF_ONLY and not actor:
+        if not actor and (
+            doc.visibility == KnowledgeDocument.VISIBILITY_STAFF_ONLY or doc.status != "published"
+        ):
             return JsonResponse(
                 {
                     "error": "UNAUTHENTICATED",
@@ -483,6 +592,15 @@ def doc_detail_view(request: HttpRequest, doc_id: str) -> JsonResponse:
             doc.summary = str(body["summary"]).strip()
         if "tags" in body:
             doc.tags = normalize_tag_list(body["tags"])
+        if get_archive_settings().auto_tag_author_course and (
+            "author" in body or "courseName" in body or "batchNumber" in body
+        ):
+            doc.tags = merge_author_course_into_tags(
+                doc.tags,
+                author=doc.author if "author" in body else "",
+                course_name=doc.course_name if ("courseName" in body or "batchNumber" in body) else "",
+                batch_number=doc.batch_number if ("courseName" in body or "batchNumber" in body) else "",
+            )
         if "visibility" in body and body["visibility"] in (
             KnowledgeDocument.VISIBILITY_PUBLIC,
             KnowledgeDocument.VISIBILITY_STAFF_ONLY,
@@ -490,6 +608,12 @@ def doc_detail_view(request: HttpRequest, doc_id: str) -> JsonResponse:
             doc.visibility = str(body["visibility"])
         if "customMetadata" in body and isinstance(body["customMetadata"], dict):
             doc.custom_metadata = body["customMetadata"]
+        if "status" in body:
+            set_item_status(doc, normalize_status(body["status"], doc.status or "published"))
+        if "categories" in body and isinstance(body["categories"], list):
+            doc.categories = list(
+                dict.fromkeys(str(c).strip() for c in body["categories"] if str(c).strip())
+            )
 
         ensure_tags_and_category_exist("", doc.tags, doc.wing)
         new_url, new_name = rename_tagged_asset(
@@ -601,8 +725,15 @@ def doc_rescan_view(
             doc.year = max(1940, parse_int(fields["year"], doc.year))
         if fields.get("summary"):
             doc.summary = str(fields["summary"]).strip()
-        if fields.get("tags"):
-            doc.tags = normalize_tag_list(fields["tags"])
+        if fields.get("tags") and not get_archive_settings().auto_tag_author_course:
+            doc.tags = normalize_tag_list(fields.get("tags", doc.tags))
+        elif fields.get("tags") or doc.author or doc.course_name:
+            doc.tags = merge_author_course_into_tags(
+                normalize_tag_list(fields.get("tags", doc.tags)),
+                author=doc.author,
+                course_name=doc.course_name,
+                batch_number=doc.batch_number,
+            )
         ensure_tags_and_category_exist("", doc.tags, doc.wing)
         new_url, new_name = rename_tagged_asset(
             current_url=doc.file_url,

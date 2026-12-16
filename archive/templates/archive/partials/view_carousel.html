@@ -6,7 +6,7 @@
           alt="MCTE Campus Archive"
         />
         <div class="landing-hero-content">
-          <h1 class="landing-hero-title">MCTE DIGITAL ARCHIVE</h1>
+          <h1 class="landing-hero-title" data-site-title>MCTE DIGITAL ARCHIVE</h1>
           <button type="button" id="landing-browse-btn" class="landing-hero-cta" onclick="switchView('archive')">
             <span>Browse through memories</span>
           </button>
@@ -110,6 +110,17 @@
           <select id="landing-tag-filter" class="select-control" onchange="onFilterControlChange('landing')" aria-label="Filter by tag">
             <option value="">All Tags</option>
           </select>
+          <select id="landing-year-filter" class="select-control" onchange="onFilterControlChange('landing')" aria-label="Filter by year">
+            <option value="">All Years</option>
+          </select>
+          <select id="landing-sort" class="select-control" onchange="onFilterControlChange('landing')" aria-label="Sort photographs">
+            <option value="">Sort: Default</option>
+            <option value="newest">Sort: Newest first</option>
+            <option value="oldest">Sort: Oldest first</option>
+            <option value="course">Sort: Course (A–Z)</option>
+            <option value="wing">Sort: Faculty / Wing (A–Z)</option>
+            <option value="title">Sort: Title (A–Z)</option>
+          </select>
           <button type="button" class="btn-outline" onclick="clearLandingFilters()">
             <span class="material-symbols-outlined" style="font-size:17px;">filter_alt_off</span>
             <span>Clear</span>
@@ -152,6 +163,15 @@
           </div>
 
           <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+            <button type="button" id="courses-zoom-out-btn" class="glass-btn" onclick="zoomSectionPlate('courses', -0.25)" title="Zoom Out">
+              <span class="material-symbols-outlined" style="font-size:18px;">zoom_out</span>
+            </button>
+            <button type="button" id="courses-zoom-reset-btn" class="glass-btn font-mono" onclick="resetSectionZoom('courses')" title="Reset Zoom (100%)" style="min-width:60px;justify-content:center;">
+              <span id="courses-zoom-label">100%</span>
+            </button>
+            <button type="button" id="courses-zoom-in-btn" class="glass-btn" onclick="zoomSectionPlate('courses', 0.25)" title="Zoom In">
+              <span class="material-symbols-outlined" style="font-size:18px;">zoom_in</span>
+            </button>
             <button type="button" class="glass-btn" onclick="prevSectionPlate('courses')" title="Previous Course Photo">
               <span class="material-symbols-outlined" style="font-size:18px;">chevron_left</span>
             </button>
@@ -177,7 +197,7 @@
           </div>
         </div>
 
-        <div class="carousel-backdrop" onclick="openLightboxForSection('courses')">
+        <div class="carousel-backdrop" onclick="handleCarouselBackdropClick('courses')">
           <img
             id="courses-hero-img"
             class="hero-plate"
@@ -189,9 +209,10 @@
 
         <div class="carousel-footer">
           <div class="carousel-caption-row">
-            <div class="carousel-title-block">
+            <div class="carousel-title-block course-plaque-block">
               <div id="courses-kicker" class="carousel-kicker">COURSES</div>
               <h2 id="courses-title" class="carousel-title">No course photos yet</h2>
+              <div id="courses-names" class="carousel-names"></div>
               <p id="courses-caption" class="carousel-provenance"></p>
               <div id="courses-tags" style="display:flex;gap:6px;flex-wrap:wrap;margin-top:10px;"></div>
             </div>
@@ -222,6 +243,15 @@
           </div>
 
           <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+            <button type="button" id="events-zoom-out-btn" class="glass-btn" onclick="zoomSectionPlate('events', -0.25)" title="Zoom Out">
+              <span class="material-symbols-outlined" style="font-size:18px;">zoom_out</span>
+            </button>
+            <button type="button" id="events-zoom-reset-btn" class="glass-btn font-mono" onclick="resetSectionZoom('events')" title="Reset Zoom (100%)" style="min-width:60px;justify-content:center;">
+              <span id="events-zoom-label">100%</span>
+            </button>
+            <button type="button" id="events-zoom-in-btn" class="glass-btn" onclick="zoomSectionPlate('events', 0.25)" title="Zoom In">
+              <span class="material-symbols-outlined" style="font-size:18px;">zoom_in</span>
+            </button>
             <button type="button" class="glass-btn" onclick="prevSectionPlate('events')" title="Previous Event Photo">
               <span class="material-symbols-outlined" style="font-size:18px;">chevron_left</span>
             </button>
@@ -247,7 +277,7 @@
           </div>
         </div>
 
-        <div class="carousel-backdrop" onclick="openLightboxForSection('events')">
+        <div class="carousel-backdrop" onclick="handleCarouselBackdropClick('events')">
           <img
             id="events-hero-img"
             class="hero-plate"
@@ -282,6 +312,7 @@
             referrerpolicy="no-referrer"
             onerror="this.src='/src/assets/images/archive_campus_arch_1975_1796666730555.jpg'"
           />
+          <div id="lightbox-roll-caption" class="lightbox-roll-caption" style="display:none;"></div>
         </div>
         <div class="lightbox-meta">
           <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;">
@@ -299,7 +330,7 @@
               <span class="meta-label">Category</span>
               <div id="lightbox-category" class="meta-value"></div>
             </div>
-            <div class="meta-box">
+            <div id="lightbox-wing-box" class="meta-box">
               <span class="meta-label">Wing / Faculty</span>
               <div id="lightbox-wing" class="meta-value"></div>
             </div>
@@ -307,11 +338,11 @@
               <span class="meta-label">Course</span>
               <div id="lightbox-course" class="meta-value"></div>
             </div>
-            <div class="meta-box">
+            <div id="lightbox-batch-box" class="meta-box">
               <span class="meta-label">Batch</span>
               <div id="lightbox-batch" class="meta-value font-mono"></div>
             </div>
-            <div class="meta-box">
+            <div id="lightbox-date-box" class="meta-box">
               <span class="meta-label">Date Recorded</span>
               <div id="lightbox-date" class="meta-value font-mono"></div>
             </div>
@@ -328,18 +359,35 @@
             <div id="lightbox-tags" style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px;"></div>
           </div>
 
-          <div>
+          <div id="lightbox-roll-wrap">
             <span class="meta-label" style="margin-bottom:6px;">Named Roll by Row</span>
             <div id="lightbox-roll" style="display:flex;flex-direction:column;gap:8px;font-size:13px;"></div>
           </div>
 
           <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;padding-top:6px;border-top:1px solid var(--outline-soft);flex-wrap:wrap;">
             <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              <div class="nav-stepper" role="group" aria-label="Step through photographs">
+                <button type="button" class="btn-outline" onclick="stepLightbox(-1)" title="Previous photograph (←)">
+                  <span class="material-symbols-outlined" style="font-size:16px;">chevron_left</span><span>Previous</span>
+                </button>
+                <span id="lightbox-nav-pos" class="font-mono nav-stepper-pos"></span>
+                <button type="button" class="btn-outline" onclick="stepLightbox(1)" title="Next photograph (→)">
+                  <span>Next</span><span class="material-symbols-outlined" style="font-size:16px;">chevron_right</span>
+                </button>
+              </div>
+              <button type="button" class="btn-outline admin-only-btn" onclick="openEnhanceForPhoto(activeLightboxPhotoId)" style="display:none;">
+                <span class="material-symbols-outlined" style="font-size:16px;">auto_fix_high</span>
+                <span>Open in Photo Enhance</span>
+              </button>
               <button type="button" id="lightbox-edit-btn" class="btn-primary staff-only-btn" onclick="editFromLightbox()" style="{% if not authenticated %}display:none;{% endif %}">
                 <span class="material-symbols-outlined" style="font-size:16px;">edit</span>
                 <span>Edit Metadata</span>
               </button>
-              <button type="button" id="lightbox-face-btn" class="btn-outline face-enabled-btn" onclick="openFaceModalFromLightbox()" style="display:none;">
+              <button type="button" id="lightbox-crop-btn" class="btn-outline staff-only-btn photo-only-tool" onclick="openCropTool(activeLightboxPhotoId)" style="{% if not authenticated %}display:none;{% endif %}">
+                <span class="material-symbols-outlined" style="font-size:16px;">crop</span>
+                <span>Crop Photo</span>
+              </button>
+              <button type="button" id="lightbox-face-btn" class="btn-outline face-enabled-btn photo-only-tool" onclick="openFaceModalFromLightbox()" style="display:none;">
                 <span class="material-symbols-outlined" style="font-size:16px;">face</span>
                 <span>Recognize Faces</span>
               </button>
@@ -350,3 +398,35 @@
       </div>
     </div>
 
+
+    <!-- Full-screen photo viewer (opened by clicking a carousel photograph) -->
+    <div id="fullscreen-viewer" class="fs-viewer" role="dialog" aria-modal="true" aria-label="Full-screen photograph" hidden>
+      <div class="fs-stage" id="fs-stage" onclick="onFullscreenStageClick(event)">
+        <img id="fs-img" src="" alt="" draggable="false" ondblclick="toggleFullscreenZoom()"
+          onerror="this.src='/src/assets/images/archive_campus_arch_1975_1796666730555.jpg'" />
+      </div>
+      <div class="fs-topbar">
+        <div class="fs-title-wrap">
+          <div id="fs-kicker" class="fs-kicker"></div>
+          <div id="fs-title" class="fs-title"></div>
+        </div>
+        <div class="fs-actions">
+          <span id="fs-pos" class="fs-pos" aria-live="polite"></span>
+          <button type="button" class="fs-btn" id="fs-zoom-btn" onclick="toggleFullscreenZoom()" title="Actual size / fit to screen" aria-label="Toggle actual size">
+            <span class="material-symbols-outlined" id="fs-zoom-icon">zoom_in</span>
+          </button>
+          <button type="button" class="fs-btn" onclick="openInfoFromFullscreen()" title="Photograph details" aria-label="Show photograph details">
+            <span class="material-symbols-outlined">info</span>
+          </button>
+          <button type="button" class="fs-btn" onclick="closeFullscreenViewer()" title="Close (Esc)" aria-label="Close full screen">
+            <span class="material-symbols-outlined">close</span>
+          </button>
+        </div>
+      </div>
+      <button type="button" class="fs-nav fs-prev" id="fs-prev" onclick="stepFullscreenViewer(-1)" aria-label="Previous photograph">
+        <span class="material-symbols-outlined">chevron_left</span>
+      </button>
+      <button type="button" class="fs-nav fs-next" id="fs-next" onclick="stepFullscreenViewer(1)" aria-label="Next photograph">
+        <span class="material-symbols-outlined">chevron_right</span>
+      </button>
+    </div>

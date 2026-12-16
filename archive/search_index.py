@@ -13,7 +13,7 @@ from typing import Any, Dict, List, Optional
 
 from django.db import connection
 
-from .models import KnowledgeChunk, KnowledgeDocument, MediaResource
+from .models import PHOTO_SYSTEM_META_KEYS, KnowledgeChunk, KnowledgeDocument, MediaResource
 
 _FTS_TOKEN_RE = re.compile(r"[A-Za-z0-9_]+")
 
@@ -195,7 +195,7 @@ def sync_photo_fts(photo: MediaResource) -> None:
         photo.capture_month or "",
         str(photo.year or ""),
         " ".join(photo.tags or []),
-        " ".join(str(v) for v in (photo.custom_metadata or {}).values()),
+        " ".join(str(v) for k, v in (photo.custom_metadata or {}).items() if k not in PHOTO_SYSTEM_META_KEYS),
     ]
     roll_parts: List[str] = []
     roll = photo.named_roll if isinstance(photo.named_roll, dict) else {}

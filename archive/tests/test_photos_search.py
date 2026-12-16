@@ -42,8 +42,8 @@ class PhotoArchiveAndSearchTests(BaseArchiveTestCase):
                     "year": 2026,
                     "tags": "Parade, Signal Wing",
                     "namedRoll": {
-                        "sitting": [{"name": "Brig. R. K. Verma", "role": "Staff"}],
-                        "standing1": [{"name": "Lt. A. K. Deshmukh", "role": "Student"}],
+                        "sitting": [{"name": "Brig. R. K. Maple", "role": "Staff"}],
+                        "standing1": [{"name": "Lt. A. K. Sage", "role": "Student"}],
                         "standing2": [],
                     },
                 }
@@ -60,7 +60,7 @@ class PhotoArchiveAndSearchTests(BaseArchiveTestCase):
         self.assertEqual(search_resp.status_code, 200)
         self.assertEqual(search_resp.json()["total"], 1)
 
-        role_search = self.client.get("/api/v1/photos?q=Verma")
+        role_search = self.client.get("/api/v1/photos?q=Maple")
         self.assertEqual(role_search.status_code, 200)
         self.assertEqual(role_search.json()["total"], 1)
 
@@ -71,7 +71,7 @@ class PhotoArchiveAndSearchTests(BaseArchiveTestCase):
         self.assertEqual(
             photo_data["namedRoll"]["sitting"][0],
             {
-                "name": "Brig. R. K. Verma",
+                "name": "Brig. R. K. Maple",
                 "role": "Staff",
                 "appointment": "",
                 "faculty": "",
@@ -82,7 +82,7 @@ class PhotoArchiveAndSearchTests(BaseArchiveTestCase):
         self.assertEqual(
             photo_data["namedRoll"]["standing1"][0],
             {
-                "name": "Lt. A. K. Deshmukh",
+                "name": "Lt. A. K. Sage",
                 "role": "Student",
                 "appointment": "",
                 "faculty": "",
@@ -148,8 +148,8 @@ class PhotoArchiveAndSearchTests(BaseArchiveTestCase):
                     "year": 1988,
                     "caption": "Presentation of Silver Medal to top graduating officer.",
                     "tags": "Microwave Relay, Signal Wing, Convocation Medal",
-                    "sittingRow": "Brig. R. K. Verma, Col. S. P. Kulkarni",
-                    "standingRow1": "Lt. A. K. Deshmukh",
+                    "sittingRow": "Brig. R. K. Maple, Col. S. P. Quartz",
+                    "standingRow1": "Lt. A. K. Sage",
                 }
             ),
             content_type="application/json",
@@ -319,7 +319,7 @@ class PhotoArchiveAndSearchTests(BaseArchiveTestCase):
                     "namedRoll": {
                         "sitting": [
                             {
-                                "name": "Brig. A. Sen",
+                                "name": "Brig. A. Opal",
                                 "role": "Staff",
                                 "appointment": "Senior Directing Staff",
                                 "faculty": "EW Faculty",
@@ -329,7 +329,7 @@ class PhotoArchiveAndSearchTests(BaseArchiveTestCase):
                         ],
                         "standing1": [
                             {
-                                "name": "Capt. R. Nair",
+                                "name": "Capt. R. Nimbus",
                                 "role": "Student",
                                 "appointment": "Course Senior",
                                 "faculty": "Signal Wing",
@@ -409,15 +409,15 @@ class PhotoArchiveAndSearchTests(BaseArchiveTestCase):
         self.assertTrue(b"".join(img_resp.streaming_content).startswith(b"\x89PNG"))
         self.assertEqual(self.client.get("/uploads/../../manage.py").status_code, 404)
 
-        # Delete default seeded user 'tiwari' and clear in-memory session cache (simulates restart)
-        self.client.delete("/api/v1/users/tiwari", HTTP_AUTHORIZATION=f"Bearer {admin_tok}")
-        self.assertFalse(CampusUser.objects.filter(username="tiwari").exists())
+        # Delete default seeded user 'manager2' and clear in-memory session cache (simulates restart)
+        self.client.delete("/api/v1/users/manager2", HTTP_AUTHORIZATION=f"Bearer {admin_tok}")
+        self.assertFalse(CampusUser.objects.filter(username="manager2").exists())
         pass  # Sessions live purely in SQLite SessionStore
 
         # Re-running install seed must preserve photos, modified users, and persisted login session
         call_command("seed_campusvault")
         self.assertEqual(MediaResource.objects.count(), 1)
-        self.assertFalse(CampusUser.objects.filter(username="tiwari").exists())
+        self.assertFalse(CampusUser.objects.filter(username="manager2").exists())
 
         me_after_restart = self.client.get(
             "/api/v1/auth/me", HTTP_AUTHORIZATION=f"Bearer {admin_tok}"
@@ -496,10 +496,13 @@ class PhotoArchiveAndSearchTests(BaseArchiveTestCase):
         p2_updated = patch_resp.json()["photo"]
         self.assertEqual(p2_updated["imageFilename"], "Ceremonial_Parade_March.png")
         self.assertEqual(self.client.get("/uploads/RC_75_Signal_Wing_February_2.png").status_code, 404)
-        self.assertEqual(self.client.get("/uploads/Ceremonial_Parade_March.png").status_code, 200)
+        served = self.client.get("/uploads/Ceremonial_Parade_March.png")
+        self.assertEqual(served.status_code, 200)
+        # Deleting while the file is still open (being served) must not crash on Windows.
+        self.client.delete("/api/v1/photos/MCTE-REN-02", HTTP_AUTHORIZATION=f"Bearer {mgr_tok}")
+        served.close()
 
         self.client.delete("/api/v1/photos/MCTE-REN-01", HTTP_AUTHORIZATION=f"Bearer {mgr_tok}")
-        self.client.delete("/api/v1/photos/MCTE-REN-02", HTTP_AUTHORIZATION=f"Bearer {mgr_tok}")
 
 
     def test_multipart_photo_upload_compact_response_and_fts5_search(self) -> None:
@@ -579,3 +582,92 @@ class PhotoArchiveAndSearchTests(BaseArchiveTestCase):
         self.assertIn("RapidOCR", body["ocrEngine"])
         self.assertIn("MCTE", body["ocrText"].upper())
         self.assertEqual(body["photo"]["year"], 2025)
+
+    def test_homepage_zoom_full_photo_and_admin_enhance(self) -> None:
+        """
+        Verifies:
+        - Homepage carousels use object-fit: contain (no cropping) and include zoom in/out controls
+        - Admin-only Photo Enhance page & API support preview, 2x upscale, copy, and replace
+        - Archive Manager and anonymous visitors cannot access /api/v1/photos/<id>/enhance
+        """
+        html = self.client.get("/").content.decode("utf-8")
+        css = (Path(__file__).resolve().parent.parent / "static" / "archive" / "portal.css").read_text(encoding="utf-8")
+        self.assertIn("object-fit: contain;", css)
+        for el_id in (
+            'id="courses-zoom-in-btn"',
+            'id="courses-zoom-out-btn"',
+            'id="events-zoom-in-btn"',
+            'id="events-zoom-out-btn"',
+            'id="nav-enhance"',
+            'id="view-enhance"',
+        ):
+            self.assertIn(el_id, html)
+
+        import io
+        from PIL import Image
+
+        buf = io.BytesIO()
+        Image.new("RGB", (60, 40), (120, 140, 160)).save(buf, format="PNG")
+        b64 = base64.b64encode(buf.getvalue()).decode("ascii")
+
+        mgr_tok = self._login("manager", "manager123").json()["sessionToken"]
+        admin_tok = self._login("admin", "admin123").json()["sessionToken"]
+        up = self.client.post(
+            "/api/v1/photos",
+            data=json.dumps({
+                "accessionId": "MCTE-ENH-01",
+                "title": "Enhance Target",
+                "category": "Course Portrait",
+                "tags": ["Enhance"],
+                "imageUrl": f"data:image/png;base64,{b64}",
+            }),
+            content_type="application/json",
+            HTTP_AUTHORIZATION=f"Bearer {mgr_tok}",
+        )
+        self.assertEqual(up.status_code, 201)
+
+        # Unauthenticated -> 401; Archive Manager -> 403
+        self.assertEqual(Client().post("/api/v1/photos/MCTE-ENH-01/enhance").status_code, 401)
+        self.assertEqual(
+            self.client.post(
+                "/api/v1/photos/MCTE-ENH-01/enhance",
+                data=json.dumps({"apply": False}),
+                content_type="application/json",
+                HTTP_AUTHORIZATION=f"Bearer {mgr_tok}",
+            ).status_code,
+            403,
+        )
+
+        # Admin preview with 2x upscale
+        prev = self.client.post(
+            "/api/v1/photos/MCTE-ENH-01/enhance",
+            data=json.dumps({"apply": False, "preset": "upscale_2x"}),
+            content_type="application/json",
+            HTTP_AUTHORIZATION=f"Bearer {admin_tok}",
+        )
+        self.assertEqual(prev.status_code, 200)
+        pdata = prev.json()
+        self.assertFalse(pdata["applied"])
+        self.assertTrue(pdata["dataUrl"].startswith("data:image/png;base64,"))
+        self.assertEqual((pdata["origWidth"], pdata["origHeight"]), (60, 40))
+        self.assertEqual((pdata["width"], pdata["height"]), (120, 80))
+
+        # Admin save as copy
+        cpy = self.client.post(
+            "/api/v1/photos/MCTE-ENH-01/enhance",
+            data=json.dumps({"apply": True, "mode": "copy", "preset": "archival_restore"}),
+            content_type="application/json",
+            HTTP_AUTHORIZATION=f"Bearer {admin_tok}",
+        )
+        self.assertEqual(cpy.status_code, 201)
+        self.assertIn("(Enhanced)", cpy.json()["photo"]["title"])
+
+        # Admin replace original
+        rep = self.client.post(
+            "/api/v1/photos/MCTE-ENH-01/enhance",
+            data=json.dumps({"apply": True, "mode": "replace", "preset": "clarity"}),
+            content_type="application/json",
+            HTTP_AUTHORIZATION=f"Bearer {admin_tok}",
+        )
+        self.assertEqual(rep.status_code, 200)
+        self.assertTrue(rep.json()["applied"])

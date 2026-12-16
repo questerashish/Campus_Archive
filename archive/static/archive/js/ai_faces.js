@@ -84,7 +84,7 @@ function renderAiGatewayPanel() {
   const photoSel = document.getElementById('ai-job-photo');
   if (photoSel) {
     const curP = photoSel.value;
-    photoSel.innerHTML = (STATE.photos || []).map((p) => `<option value="${escapeHtml(p.id)}">${escapeHtml(p.accessionId)} — ${escapeHtml(p.title)}</option>`).join('');
+    photoSel.innerHTML = (STATE.allPhotos || STATE.photos || []).filter((p) => p.status !== 'trash').map((p) => `<option value="${escapeHtml(p.id)}">${escapeHtml(p.accessionId)} — ${escapeHtml(p.title)}</option>`).join('');
     if (curP) photoSel.value = curP;
   }
   const capSel = document.getElementById('ai-job-cap');
@@ -244,7 +244,7 @@ async function openFaceTaggingModal(photoId) {
     openLoginModal();
     return;
   }
-  const p = (STATE.photos || []).find((item) => item.id === photoId);
+  const p = findPhotoById(photoId);
   if (!p) return;
   activeFacePhotoId = p.id;
   document.getElementById('face-modal-img').src = p.imageUrl;
@@ -287,7 +287,7 @@ async function runFaceRecognitionOnModalPhoto() {
     }
     ACTIVE_FACES = data.faces || [];
     if (data.bootstrap) applyBootstrap(data.bootstrap);
-    const p = (STATE.photos || []).find((item) => item.id === activeFacePhotoId);
+    const p = findPhotoById(activeFacePhotoId);
     renderFaceTaggingOverlay(p);
   } finally {
     if (btn) btn.disabled = false;
@@ -400,7 +400,7 @@ async function confirmFaceTag(faceId, reject) {
   }
   ACTIVE_FACES = data.faces || [];
   if (data.bootstrap) applyBootstrap(data.bootstrap);
-  const p = (STATE.photos || []).find((item) => item.id === activeFacePhotoId);
+  const p = findPhotoById(activeFacePhotoId);
   renderFaceTaggingOverlay(p);
 }
 
@@ -413,7 +413,7 @@ async function deleteFaceRecord(faceId) {
   if (res.ok) {
     ACTIVE_FACES = data.faces || [];
     if (data.bootstrap) applyBootstrap(data.bootstrap);
-    const p = (STATE.photos || []).find((item) => item.id === activeFacePhotoId);
+    const p = findPhotoById(activeFacePhotoId);
     renderFaceTaggingOverlay(p);
   }
 }

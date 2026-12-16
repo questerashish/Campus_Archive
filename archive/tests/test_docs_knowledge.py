@@ -161,7 +161,7 @@ class KnowledgeDocumentArchiveTests(BaseArchiveTestCase):
         ws = wb.active
         ws.title = "Schedule"
         ws.append(["Serial", "Topic", "Instructor"])
-        ws.append(["1", "Microwave Link Planning", "Col Preetal Parkhi"])
+        ws.append(["1", "Microwave Link Planning", "Col Alpha Bravo"])
         wb.save(xlsx_buf)
         xlsx_data_url = "data:application/vnd.openxmlformats-officedocument.spreadsheetml.sheet;base64," + base64.b64encode(xlsx_buf.getvalue()).decode("ascii")
 
@@ -317,6 +317,41 @@ class KnowledgeDocumentArchiveTests(BaseArchiveTestCase):
         res = self.client.get("/api/v1/docs?q=synchronization").json()
         self.assertTrue(res["ftsActive"])
         self.assertEqual(res["count"], 1)
+
+        # 2. Multipart doc analyze & upload extracts author and course into document tags
+        md_author_bytes = b"# Signals Course Precis\nAuthor: Lt Col A K Harbor\n\nSIGS (RC) 73 Course Tactical Switching Notes."
+        f_ac_ana = SimpleUploadedFile("rc73_precis.md", md_author_bytes, content_type="text/markdown")
+        ana_ac = self.client.post(
+            "/api/v1/docs/analyze",
+            data={"file": f_ac_ana, "filename": "rc73_precis.md"},
+            HTTP_AUTHORIZATION=f"Bearer {mgr_tok}",
+        )
+        self.assertEqual(ana_ac.status_code, 200)
+        ac_fields = ana_ac.json()["fields"]
+        self.assertEqual(ac_fields["author"], "Lt Col A K Harbor")
+        self.assertIn("Lt Col A K Harbor", ac_fields["tags"])
+        self.assertTrue(any("RC" in t for t in ac_fields["tags"]))
+
+        f_ac_up = SimpleUploadedFile("rc73_precis.md", md_author_bytes, content_type="text/markdown")
+        up_ac = self.client.post(
+            "/api/v1/docs?compact=1",
+            data={
+                "file": f_ac_up,
+                "title": "Signals Course Precis",
+                "docType": "Course Syllabus / Precis",
+                "visibility": "public",
+                "author": "Lt Col A K Harbor",
+                "courseName": "RC 73",
+                "captureMonth": "April",
+                "year": "2026",
+                "tags": "Signals",
+            },
+            HTTP_AUTHORIZATION=f"Bearer {mgr_tok}",
+        )
+        self.assertEqual(up_ac.status_code, 201)
+        ac_doc = up_ac.json()["document"]
+        self.assertIn("Lt Col A K Harbor", ac_doc["tags"])
+        self.assertIn("RC 73", ac_doc["tags"])
 
         # Direct ORM delete cascades KnowledgeChunk automatically via ForeignKey
         KnowledgeDocument.objects.filter(doc_id=doc_data["id"]).delete()

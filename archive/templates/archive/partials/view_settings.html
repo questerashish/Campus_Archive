@@ -1,0 +1,147 @@
+    <!-- WORDPRESS-STYLE TABBED ARCHIVE SETTINGS (Admin Only) -->
+    <section id="view-settings" class="view-panel" aria-label="Archive Settings">
+      <div class="interior-page">
+        <div class="page-header">
+          <div>
+            <div class="kicker">ADMIN ONLY</div>
+            <h1 class="font-serif" style="font-size:32px;">Settings</h1>
+          </div>
+        </div>
+
+        <div class="settings-tabs" role="tablist" aria-label="Settings sections">
+          <button type="button" role="tab" id="settings-tab-general" class="settings-tab active" aria-selected="true" onclick="switchSettingsTab('general')">General</button>
+          <button type="button" role="tab" id="settings-tab-media" class="settings-tab" aria-selected="false" onclick="switchSettingsTab('media')">Media &amp; Naming</button>
+          <button type="button" role="tab" id="settings-tab-reading" class="settings-tab" aria-selected="false" onclick="switchSettingsTab('reading')">Reading &amp; Kiosk</button>
+          <button type="button" role="tab" id="settings-tab-ai" class="settings-tab" aria-selected="false" onclick="switchSettingsTab('ai')">AI &amp; OCR</button>
+        </div>
+
+        <form id="settings-form" class="archival-card" style="padding:22px;gap:18px;" onsubmit="saveArchiveSettings(event)">
+          <!-- General -->
+          <div class="settings-pane" data-settings-pane="general" role="tabpanel" aria-labelledby="settings-tab-general">
+            <div class="settings-row">
+              <label for="set-siteTitle">Archive name</label>
+              <div><input id="set-siteTitle" data-setting="siteTitle" class="input-control" maxlength="160" required /></div>
+            </div>
+            <div class="settings-row">
+              <label for="set-defaultWing">Default wing</label>
+              <div>
+                <input id="set-defaultWing" data-setting="defaultWing" class="input-control" list="set-wing-options" />
+                <datalist id="set-wing-options"></datalist>
+                <p class="settings-help">Pre-filled on new photographs when no wing is chosen.</p>
+              </div>
+            </div>
+            <div class="settings-row">
+              <label for="set-defaultLocation">Default location</label>
+              <div><input id="set-defaultLocation" data-setting="defaultLocation" class="input-control" /></div>
+            </div>
+            <div class="settings-row">
+              <label for="set-defaultYear">Default year</label>
+              <div><input id="set-defaultYear" data-setting="defaultYear" data-type="int" type="number" min="1900" max="2100" class="input-control" style="width:140px;" /></div>
+            </div>
+          </div>
+
+          <!-- Media & Naming -->
+          <div class="settings-pane" data-settings-pane="media" role="tabpanel" aria-labelledby="settings-tab-media" hidden>
+            <div class="settings-row">
+              <label for="set-renamePattern">File rename template</label>
+              <div>
+                <input id="set-renamePattern" data-setting="renamePattern" class="input-control font-mono" oninput="previewRenamePattern()" />
+                <p class="settings-help">Tokens: <code>{tag1}</code> <code>{tag2}</code> <code>{month}</code> <code>{year}</code> <code>{accession}</code>. Applies to new uploads and to files renamed after a tag or date edit.</p>
+                <p class="settings-help">Example: <span id="set-rename-preview" class="font-mono"></span></p>
+              </div>
+            </div>
+            <div class="settings-row">
+              <label for="set-maxUploadMb">Max upload size (MB)</label>
+              <div><input id="set-maxUploadMb" data-setting="maxUploadMb" data-type="int" type="number" min="1" max="1024" class="input-control" style="width:140px;" /></div>
+            </div>
+            <div class="settings-row">
+              <label for="set-defaultEnhancePreset">Default enhancement preset</label>
+              <div><select id="set-defaultEnhancePreset" data-setting="defaultEnhancePreset" class="select-control" style="max-width:320px;"></select></div>
+            </div>
+            <div class="settings-row">
+              <label for="set-defaultPostStatus">Status for new single uploads</label>
+              <div>
+                <select id="set-defaultPostStatus" data-setting="defaultPostStatus" class="select-control" style="max-width:320px;">
+                  <option value="published">Published</option>
+                  <option value="pending">Pending Review</option>
+                  <option value="draft">Draft</option>
+                </select>
+              </div>
+            </div>
+            <div class="settings-row">
+              <label for="set-bulkUploadStatus">Status for bulk uploads</label>
+              <div>
+                <select id="set-bulkUploadStatus" data-setting="bulkUploadStatus" class="select-control" style="max-width:320px;">
+                  <option value="draft">Draft (verify before publishing)</option>
+                  <option value="pending">Pending Review</option>
+                  <option value="published">Published</option>
+                </select>
+                <p class="settings-help">Bulk and auto-extracted items can land as Draft until a curator verifies them in Manage.</p>
+              </div>
+            </div>
+          </div>
+
+          <!-- Reading & Kiosk -->
+          <div class="settings-pane" data-settings-pane="reading" role="tabpanel" aria-labelledby="settings-tab-reading" hidden>
+            <div class="settings-row">
+              <label for="set-carouselAutoplay">Carousel autoplay</label>
+              <div><label class="settings-check"><input id="set-carouselAutoplay" data-setting="carouselAutoplay" data-type="bool" type="checkbox" /> Advance home carousels automatically</label></div>
+            </div>
+            <div class="settings-row">
+              <label for="set-carouselIntervalMs">Seconds per photograph</label>
+              <div><input id="set-carouselIntervalMs" data-setting="carouselIntervalMs" data-type="seconds" type="number" min="1.5" max="60" step="0.5" class="input-control" style="width:140px;" /></div>
+            </div>
+            <div class="settings-row">
+              <label for="set-defaultZoomMode">Default photo fit</label>
+              <div>
+                <select id="set-defaultZoomMode" data-setting="defaultZoomMode" class="select-control" style="max-width:320px;">
+                  <option value="contain">Fit whole photo (contain)</option>
+                  <option value="cover">Fill frame (cover)</option>
+                  <option value="actual">Actual size</option>
+                </select>
+              </div>
+            </div>
+            <div class="settings-row">
+              <label for="set-itemsPerPage">Items per page</label>
+              <div>
+                <input id="set-itemsPerPage" data-setting="itemsPerPage" data-type="int" type="number" min="6" max="200" class="input-control" style="width:140px;" />
+                <p class="settings-help">Used by All Photos, Knowledge Archive and Manage (staff can override in Screen Options).</p>
+              </div>
+            </div>
+            <div class="settings-row">
+              <label for="set-defaultDocVisibility">Default document visibility</label>
+              <div>
+                <select id="set-defaultDocVisibility" data-setting="defaultDocVisibility" class="select-control" style="max-width:320px;">
+                  <option value="public">Public</option>
+                  <option value="staff_only">Staff Only</option>
+                </select>
+              </div>
+            </div>
+          </div>
+
+          <!-- AI & OCR -->
+          <div class="settings-pane" data-settings-pane="ai" role="tabpanel" aria-labelledby="settings-tab-ai" hidden>
+            <div class="settings-row">
+              <label for="set-autoOcrOnUpload">Auto-OCR on upload</label>
+              <div><label class="settings-check"><input id="set-autoOcrOnUpload" data-setting="autoOcrOnUpload" data-type="bool" type="checkbox" /> Run OCR + LLM extraction as soon as a photograph is selected</label></div>
+            </div>
+            <div class="settings-row">
+              <label for="set-autoTagAuthorCourse">Auto-tag documents</label>
+              <div><label class="settings-check"><input id="set-autoTagAuthorCourse" data-setting="autoTagAuthorCourse" data-type="bool" type="checkbox" /> Add the author and course name to document tags</label></div>
+            </div>
+            <div class="settings-row">
+              <label for="set-activeTextModel">Active Ollama model</label>
+              <div>
+                <select id="set-activeTextModel" data-setting="activeTextModel" class="select-control" style="max-width:360px;"></select>
+                <p class="settings-help">Used for metadata extraction from photos and documents. Only locally installed models are listed.</p>
+              </div>
+            </div>
+          </div>
+
+          <div style="display:flex;align-items:center;gap:12px;border-top:1px solid var(--outline-soft);padding-top:14px;">
+            <button type="submit" class="btn-primary">Save Changes</button>
+            <span id="settings-feedback" class="font-mono" style="font-size:12px;" role="status"></span>
+          </div>
+        </form>
+      </div>
+    </section>

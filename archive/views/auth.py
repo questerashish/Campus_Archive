@@ -6,6 +6,8 @@ Uses SQLite-backed `SessionStore` exclusively (no in-memory session dict).
 from __future__ import annotations
 
 import re
+import threading
+import time
 import uuid
 
 import django
@@ -36,9 +38,19 @@ from .common import (
 )
 
 
+def _resume_ocr_queue() -> None:
+    try:
+        from ..ocr_queue import ensure_worker
+
+        ensure_worker()
+    except Exception:
+        pass
+
+
 @ensure_csrf_cookie
 def health_view(request: HttpRequest) -> JsonResponse:
     ensure_archive_seeded()
+    _resume_ocr_queue()
     db_health = verify_sqlite_integrity()
     return JsonResponse(
         {
@@ -60,8 +72,54 @@ def health_view(request: HttpRequest) -> JsonResponse:
 
 @ensure_csrf_cookie
 def bootstrap_view(request: HttpRequest) -> JsonResponse:
+    _resume_ocr_queue()
     user = resolve_authenticated_user(request)
     return JsonResponse(build_bootstrap_payload(user))
+
+
+# Brute-force protection: failed sign-ins are counted per username (all traffic arrives via the
+# local gateway, so client IPs are not trustworthy). After LOGIN_MAX_FAILURES failures inside
+# LOGIN_WINDOW_SECONDS the account answers 429 until the window expires; success resets it.
+LOGIN_MAX_FAILURES = 8
+LOGIN_WINDOW_SECONDS = 15 * 60
+_LOGIN_FAILURES: dict[str, list[float]] = {}
+_LOGIN_LOCK = threading.Lock()
+
+
+def _recent_failures(key: str, now: float) -> list[float]:
+    stamps = [t for t in _LOGIN_FAILURES.get(key, []) if now - t < LOGIN_WINDOW_SECONDS]
+    if stamps:
+        _LOGIN_FAILURES[key] = stamps
+    else:
+        _LOGIN_FAILURES.pop(key, None)
+    return stamps
+
+
+def login_retry_after(username: str) -> int:
+    """Seconds until `username` may try again (0 = not locked)."""
+    key = username.strip().lower()
+    now = time.monotonic()
+    with _LOGIN_LOCK:
+        stamps = _recent_failures(key, now)
+        if len(stamps) < LOGIN_MAX_FAILURES:
+            return 0
+        return max(1, int(LOGIN_WINDOW_SECONDS - (now - stamps[-LOGIN_MAX_FAILURES])) + 1)
+
+
+def note_login_failure(username: str) -> None:
+    key = username.strip().lower()
+    now = time.monotonic()
+    with _LOGIN_LOCK:
+        _recent_failures(key, now)
+        _LOGIN_FAILURES.setdefault(key, []).append(now)
+        if len(_LOGIN_FAILURES) > 5000:  # bound memory against username spraying
+            for k in list(_LOGIN_FAILURES)[:1000]:
+                _LOGIN_FAILURES.pop(k, None)
+
+
+def clear_login_failures(username: str) -> None:
+    with _LOGIN_LOCK:
+        _LOGIN_FAILURES.pop(username.strip().lower(), None)
 
 
 @ensure_csrf_cookie
@@ -74,8 +132,22 @@ def auth_login_view(request: HttpRequest) -> JsonResponse:
     username = str(body.get("username", "")).strip()
     password = str(body.get("password", ""))
 
+    wait = login_retry_after(username)
+    if wait:
+        resp = JsonResponse(
+            {
+                "error": "TOO_MANY_ATTEMPTS",
+                "message": f"Too many failed sign-in attempts. Try again in {max(1, round(wait / 60))} minute(s).",
+                "retryAfterSeconds": wait,
+            },
+            status=429,
+        )
+        resp["Retry-After"] = str(wait)
+        return resp
+
     user = CampusUser.objects.filter(username=username).first()
     if not user or not user.verify_password(password):
+        note_login_failure(username)
         return JsonResponse(
             {"error": "INVALID_CREDENTIALS", "message": "Invalid username or password."},
             status=401,
@@ -90,6 +162,7 @@ def auth_login_view(request: HttpRequest) -> JsonResponse:
             status=403,
         )
 
+    clear_login_failures(username)
     sess = SessionStore()
     sess["cv_username"] = user.username
     sess.set_expiry(86400 * 7)

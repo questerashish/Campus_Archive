@@ -54,7 +54,7 @@ def serve() -> None:
             host=host,
             port=port,
             threads=threads,
-            max_request_body_size=268435456,  # 256 MB streaming uploads
+            max_request_body_size=2_300_000_000,  # ~2.1 GB: streaming uploads incl. event videos (2 GB max)
         )
         return
     except ImportError:

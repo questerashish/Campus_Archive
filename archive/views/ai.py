@@ -443,6 +443,10 @@ def ai_photo_faces_view(
     photo = MediaResource.objects.filter(resource_id=photo_id).first()
     if not photo:
         return JsonResponse({"error": "PHOTO_NOT_FOUND"}, status=404)
+    if photo.is_video:
+        from .videos import not_for_video_response
+
+        return not_for_video_response()
     faces = [f.to_dict() for f in DetectedFaceRecord.objects.filter(photo_id=photo.resource_id)]
     return JsonResponse({"photoId": photo.resource_id, "faces": faces})
 
@@ -457,6 +461,10 @@ def ai_photo_recognize_faces_view(
     photo = MediaResource.objects.filter(resource_id=photo_id).first()
     if not photo:
         return JsonResponse({"error": "PHOTO_NOT_FOUND"}, status=404)
+    if photo.is_video:
+        from .videos import not_for_video_response
+
+        return not_for_video_response()
     cap = AiCapabilityConfig.objects.filter(capability_key="face_grouping").first()
     if not cap or not cap.enabled:
         return JsonResponse(

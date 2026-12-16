@@ -21,6 +21,10 @@
           </div>
 
           <div class="upload-mode-bar" role="group" aria-label="Upload Type">
+            <button type="button" id="up-btn-course-pack" class="upload-mode-btn" onclick="chooseUploadMode('course_pack', false)" title="Pick a course, then upload its course photograph, event photographs &amp; videos, and documents in one go">
+              <span class="material-symbols-outlined">school</span>
+              <span>Upload by Course</span>
+            </button>
             <button type="button" id="up-btn-course" class="upload-mode-btn active" onclick="chooseUploadMode('course', true)">
               <span class="material-symbols-outlined">school</span>
               <span>Upload Course Photograph</span>
@@ -44,6 +48,83 @@
           </div>
         </div>
 
+        <!-- UPLOAD BY COURSE: one course → course photograph(s), event photographs & videos, documents -->
+        <div id="up-course-pack" class="upload-form-band cpack" style="display:none;">
+          <div class="cpack-card">
+            <div class="cpack-step-head"><span class="cpack-num">1</span><h2 class="font-serif">Choose the course</h2></div>
+            <p class="font-mono cpack-help">Everything you upload below is filed under this course (course, batch, year and faculty are filled in for you).</p>
+            <div class="cpack-grid">
+              <div>
+                <label class="meta-label" for="cpack-course">Course *</label>
+                <input id="cpack-course" class="input-control" list="cpack-course-options" placeholder="e.g. SIGS(YO)-131" oninput="cpackCourseChanged()" autocomplete="off" />
+                <datalist id="cpack-course-options"></datalist>
+              </div>
+              <div>
+                <label class="meta-label" for="cpack-batch">Batch</label>
+                <input id="cpack-batch" class="input-control" placeholder="e.g. 48th" oninput="cpackCourseChanged()" />
+              </div>
+              <div>
+                <label class="meta-label" for="cpack-year">Year</label>
+                <input id="cpack-year" type="number" class="input-control" min="1900" max="2100" />
+              </div>
+              <div>
+                <label class="meta-label" for="cpack-wing">Faculty / Wing</label>
+                <select id="cpack-wing" class="select-control"></select>
+              </div>
+              <div>
+                <label class="meta-label" for="cpack-status">Save as</label>
+                <select id="cpack-status" class="select-control">
+                  <option value="draft">Draft (review before publishing)</option>
+                  <option value="pending">Pending Review</option>
+                  <option value="published">Published</option>
+                </select>
+              </div>
+            </div>
+            <div id="cpack-existing" class="cpack-existing" aria-live="polite"></div>
+          </div>
+
+          <div class="cpack-card" id="cpack-step-course">
+            <div class="cpack-step-head"><span class="cpack-num">2</span><h2 class="font-serif">Course photograph(s)</h2></div>
+            <p class="font-mono cpack-help">The group photograph / plaque. Names are read with OCR in the background and filled in one by one.</p>
+            <input id="cpack-course-files" type="file" accept="image/*" multiple class="input-control" />
+            <label class="cpack-check"><input type="checkbox" id="cpack-ocr" checked /> Read names &amp; details with OCR (background)</label>
+            <div><button type="button" class="btn-primary" onclick="cpackUpload('course')"><span class="material-symbols-outlined" style="font-size:18px;">upload</span><span>Upload course photograph(s)</span></button></div>
+            <div id="cpack-course-list" class="cpack-list"></div>
+          </div>
+
+          <div class="cpack-card" id="cpack-step-event">
+            <div class="cpack-step-head"><span class="cpack-num">3</span><h2 class="font-serif">Event photographs &amp; videos</h2></div>
+            <p class="font-mono cpack-help">Photos and videos from this course's events. Videos are only stored and played — no AI analysis is run on them (up to 2 GB each).</p>
+            <div class="cpack-grid">
+              <div>
+                <label class="meta-label" for="cpack-event-name">Event name (optional)</label>
+                <input id="cpack-event-name" class="input-control" placeholder="e.g. Passing-out Parade" />
+              </div>
+              <div>
+                <label class="meta-label" for="cpack-event-cat">Category</label>
+                <select id="cpack-event-cat" class="select-control"></select>
+              </div>
+            </div>
+            <input id="cpack-event-files" type="file" accept="image/*,video/*,.mkv,.avi,.wmv,.3gp,.mov,.m4v,.mpg,.mpeg" multiple class="input-control" />
+            <div><button type="button" class="btn-primary" onclick="cpackUpload('event')"><span class="material-symbols-outlined" style="font-size:18px;">upload</span><span>Upload event photographs &amp; videos</span></button></div>
+            <div id="cpack-event-list" class="cpack-list"></div>
+          </div>
+
+          <div class="cpack-card" id="cpack-step-docs">
+            <div class="cpack-step-head"><span class="cpack-num">4</span><h2 class="font-serif">Documents</h2></div>
+            <p class="font-mono cpack-help">Precis, presentations, rosters, scans… any format. Text is read and indexed in the background.</p>
+            <input id="cpack-doc-files" type="file" multiple class="input-control"
+              accept=".pdf,.docx,.doc,.odt,.rtf,.pptx,.ppt,.xlsx,.xls,.txt,.md,.csv,.jpg,.jpeg,.png,.gif,.bmp,.webp,.tif,.tiff" />
+            <div><button type="button" class="btn-primary" onclick="cpackUpload('docs')"><span class="material-symbols-outlined" style="font-size:18px;">upload</span><span>Upload documents</span></button></div>
+            <div id="cpack-docs-list" class="cpack-list"></div>
+          </div>
+
+          <div class="cpack-card cpack-done">
+            <button type="button" class="btn-outline" onclick="cpackViewCourse()"><span class="material-symbols-outlined" style="font-size:18px;">travel_explore</span><span>See everything for this course</span></button>
+            <button type="button" class="btn-outline" onclick="switchView('manage')"><span>Review in Manage</span></button>
+          </div>
+        </div>
+
         <form id="upload-photo-form" class="upload-full-stage" onsubmit="submitPhotoUpload(event)">
           <div id="up-single-file-wrap" class="upload-form-band" style="padding-bottom:0;">
             <label class="meta-label" for="up-file">Photograph File</label>
@@ -60,7 +141,7 @@
 
             <div style="display:grid;grid-template-columns:220px minmax(0, 1fr);gap:12px;align-items:end;">
               <div>
-                <label class="meta-label" for="bulk-default-type">Batch Photo Type</label>
+                <label class="meta-label" for="bulk-default-type">Batch Photo Type <span id="bulk-status-note" class="font-mono" style="font-size:10px;color:var(--text-muted);"></span></label>
                 <select id="bulk-default-type" class="select-control" onchange="onBulkDefaultTypeChange()">
                   <option value="course">Course Photographs</option>
                   <option value="event">Event Photographs</option>
@@ -72,14 +153,21 @@
               </div>
             </div>
 
+            <label class="bulk-bg-toggle">
+              <input type="checkbox" id="bulk-bg-ocr" checked onchange="persistBulkBgChoice(this.checked)" />
+              <span><strong>Upload all photos first, then OCR them one by one in the background</strong>
+                <span class="wp-sub">Recommended for big batches — every photo is saved straight away as Draft, and the server fills in course, dates and names photo by photo, even if you close this page.</span></span>
+            </label>
+            <div id="bulk-ocr-progress" class="bulk-ocr-progress" style="display:none;"></div>
+
             <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;">
-              <button type="button" id="bulk-scan-btn" class="btn-outline" onclick="scanAllBulkItems()">
+              <button type="button" id="bulk-scan-btn" class="btn-outline" onclick="scanAllBulkItems()" title="OCR each photo and save it straight away; failed photos are skipped">
                 <span class="material-symbols-outlined" style="font-size:18px;">document_scanner</span>
-                <span>Scan All (OCR)</span>
+                <span>Scan &amp; Save All</span>
               </button>
-              <button type="button" id="bulk-save-btn" class="btn-primary" onclick="saveAllBulkItems()">
+              <button type="button" id="bulk-save-btn" class="btn-primary" onclick="saveAllBulkItems()" title="Save the unsaved photos as currently edited (no new OCR)">
                 <span class="material-symbols-outlined" style="font-size:18px;">cloud_upload</span>
-                <span>Save All</span>
+                <span>Save Remaining</span>
               </button>
               <button type="button" class="btn-outline" onclick="clearBulkQueue()">
                 <span>Clear Queue</span>
@@ -135,35 +223,28 @@
               <label id="up-title-label" class="meta-label" for="up-title">Photo Title *</label>
               <input id="up-title" class="input-control" placeholder="Photo title" required />
             </div>
-            <div id="up-event-type-wrap" data-event-only="true" style="display:none;">
-              <label class="meta-label" for="up-event-type">Event Type *</label>
-              <select id="up-event-type" class="select-control" onchange="handleEventTypeChange('up', this.value)">
-                <option value="Exercise">Exercise</option>
-                <option value="Social">Social</option>
-                <option value="Ceremonial Parade">Ceremonial Parade</option>
-                <option value="Seminar / Workshop">Seminar / Workshop</option>
-                <option value="Sports & Athletics">Sports &amp; Athletics</option>
-                <option value="Mess Function">Mess Function</option>
-                <option value="Training Demo">Training Demo</option>
-                <option value="Visit / Inspection">Visit / Inspection</option>
-                <option value="Convocation">Convocation</option>
-                <option value="__OTHER__">+ Other (Add Custom)...</option>
+            <div data-field-scope="photo" data-field-key="category">
+              <label class="meta-label" for="up-category">Primary Category *</label>
+              <select id="up-category" class="select-control" onchange="handleUploadCategoryChange(this.value)"></select>
+            </div>
+            <div>
+              <label class="meta-label" for="up-status">Status</label>
+              <select id="up-status" class="select-control">
+                <option value="published">Published (Visible on Kiosk)</option>
+                <option value="pending">Pending Review</option>
+                <option value="draft">Draft</option>
               </select>
             </div>
-            <div id="up-location-wrap" data-event-only="true" style="display:none;">
-              <label class="meta-label" for="up-location">Location</label>
-              <input id="up-location" class="input-control" placeholder="Location (e.g. Parade Ground, Mhow)" />
-            </div>
-            <div data-field-scope="photo" data-field-key="category">
-              <label class="meta-label" for="up-category">Photo Category *</label>
-              <select id="up-category" class="select-control" onchange="handleUploadCategoryChange(this.value)"></select>
+            <div style="grid-column:1/-1;" data-field-scope="photo" data-field-key="category">
+              <label class="meta-label">Also File Under (Categories)</label>
+              <div id="up-cat-checklist" class="cat-checklist" data-primary-select="up-category"></div>
             </div>
             <div data-field-scope="photo" data-field-key="wing">
               <label class="meta-label" for="up-wing">Wing / Department *</label>
               <select id="up-wing" class="select-control" onchange="handleGroupSelectOther('wing', 'up-wing', this.value)"></select>
             </div>
             <div data-field-scope="photo" data-field-key="courseName">
-              <label class="meta-label" for="up-course-name">Course</label>
+              <label id="up-course-label" class="meta-label" for="up-course-name">Course</label>
               <input id="up-course-name" class="input-control" placeholder="Course (e.g. RC 75)" />
             </div>
             <div data-field-scope="photo" data-field-key="batchNumber">
@@ -229,7 +310,7 @@
           </div>
 
           <!-- NAMED ROLL SECTION: INDIVIDUAL CELLS FOR EACH NAME + STAFF/STUDENT TAG BELOW EACH NAME -->
-          <div class="form-section-panel" style="background:var(--bg-low);">
+          <div id="up-named-roll-panel" class="form-section-panel" style="background:var(--bg-low);">
             <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
               <div>
                 <h3 class="font-serif" style="font-size:19px;">Named Roll</h3>
@@ -276,7 +357,7 @@
                 <input
                   type="file"
                   id="doc-up-file"
-                  accept=".pdf,.docx,.doc,.odt,.rtf,.pptx,.xlsx,.txt,.md,.csv"
+                  accept=".pdf,.docx,.doc,.odt,.rtf,.pptx,.ppt,.xlsx,.xls,.txt,.md,.csv,.jpg,.jpeg,.png,.gif,.bmp,.webp,.tif,.tiff"
                   onchange="handleDocFilePicked(event)"
                 />
                 <span id="doc-up-ai-status" class="font-mono" style="font-size:12px;color:var(--secondary);">
@@ -299,6 +380,14 @@
                     <option value="Research Paper / Article">Research Paper / Article</option>
                     <option value="Spreadsheet / Roster">Spreadsheet / Roster</option>
                     <option value="Circular / Notice">Circular / Notice</option>
+                  </select>
+                </div>
+                <div>
+                  <label class="meta-label" for="doc-up-status">Status</label>
+                  <select id="doc-up-status" class="select-control">
+                    <option value="published">Published (Visible on Kiosk)</option>
+                <option value="pending">Pending Review</option>
+                <option value="draft">Draft</option>
                   </select>
                 </div>
                 <div>
@@ -352,6 +441,8 @@
                 </div>
               </div>
 
+              <div id="doc-up-custom-fields-grid" style="display:none;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;"></div>
+
               <div>
                 <label class="meta-label" for="doc-up-summary">Summary / Abstract</label>
                 <textarea id="doc-up-summary" rows="2" class="textarea-control" placeholder="Short summary auto-filled by offline LLM..."></textarea>
@@ -384,7 +475,7 @@
             <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;align-items:end;">
               <div>
                 <label class="meta-label" for="doc-bulk-files">Select Multiple Documents *</label>
-                <input id="doc-bulk-files" type="file" multiple accept=".pdf,.docx,.doc,.odt,.rtf,.pptx,.xlsx,.txt,.md,.csv" class="input-control" />
+                <input id="doc-bulk-files" type="file" multiple accept=".pdf,.docx,.doc,.odt,.rtf,.pptx,.ppt,.xlsx,.xls,.txt,.md,.csv,.jpg,.jpeg,.png,.gif,.bmp,.webp,.tif,.tiff" class="input-control" />
               </div>
               <div>
                 <label class="meta-label" for="doc-bulk-vis">Default Visibility</label>
@@ -397,7 +488,13 @@
                 <span class="material-symbols-outlined" style="font-size:17px;">play_arrow</span>
                 <span>Start Bulk Extraction &amp; Save</span>
               </button>
+              <button type="button" id="doc-bulk-retry-btn" class="btn-outline" onclick="runBulkDocUpload({ retrySkipped: true })" style="display:none;">
+                <span class="material-symbols-outlined" style="font-size:17px;">replay</span>
+                <span>Retry Skipped</span>
+              </button>
             </div>
+            <div class="font-mono" style="font-size:12px;color:var(--text-muted);">Each document is extracted and saved before the next one starts. A document that fails (too large, unreadable, or not saved) is skipped and the rest carry on.</div>
+            <div id="doc-bulk-summary" class="font-mono" style="font-size:13px;font-weight:600;"></div>
             <div id="doc-bulk-progress" style="display:flex;flex-direction:column;gap:8px;"></div>
           </div>
         </div>

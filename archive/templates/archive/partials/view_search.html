@@ -1,0 +1,75 @@
+    <section id="view-search" class="view-panel" aria-label="Search everything">
+      <div class="interior-page usearch-page">
+        <div class="page-header" style="flex-direction:column;align-items:stretch;gap:14px;">
+          <div>
+            <div class="kicker">UNIVERSAL SEARCH</div>
+            <h1 class="font-serif" style="font-size:32px;">Search Everything</h1>
+            <p class="font-mono" style="font-size:12px;color:var(--text-muted);margin:4px 0 0;">
+              One search across course photographs, event photographs and documents — type a name, rank, course, faculty, year or any word.
+            </p>
+          </div>
+
+          <div class="usearch-bar">
+            <span class="material-symbols-outlined" aria-hidden="true">search</span>
+            <input id="usearch-q" type="search" class="usearch-input" autocomplete="off"
+              placeholder="e.g. Capt Sharma, SIGS(YO)-131, FCC&amp;EW, 2019…" aria-label="Search everything"
+              oninput="scheduleUniversalSearch()" onkeydown="if(event.key==='Enter'){event.preventDefault();runUniversalSearch();}" />
+            <button type="button" class="btn-outline" onclick="clearUniversalSearch()">Clear</button>
+          </div>
+
+          <div class="usearch-scopes" role="radiogroup" aria-label="Search in">
+            <button type="button" class="usearch-scope active" data-scope="all" onclick="setUniversalScope('all')" role="radio" aria-checked="true">
+              <span class="material-symbols-outlined">apps</span><span>Combined</span><span class="usearch-count" data-count="all"></span>
+            </button>
+            <button type="button" class="usearch-scope" data-scope="course" onclick="setUniversalScope('course')" role="radio" aria-checked="false">
+              <span class="material-symbols-outlined">groups</span><span>Course Photographs</span><span class="usearch-count" data-count="course"></span>
+            </button>
+            <button type="button" class="usearch-scope" data-scope="event" onclick="setUniversalScope('event')" role="radio" aria-checked="false">
+              <span class="material-symbols-outlined">celebration</span><span>Event Photographs</span><span class="usearch-count" data-count="event"></span>
+            </button>
+            <button type="button" class="usearch-scope" data-scope="docs" onclick="setUniversalScope('docs')" role="radio" aria-checked="false">
+              <span class="material-symbols-outlined">menu_book</span><span>Documents Archive</span><span class="usearch-count" data-count="docs"></span>
+            </button>
+          </div>
+
+          <div class="usearch-filters">
+            <select id="usearch-course" class="select-control" onchange="runUniversalSearch()" aria-label="Course"><option value="">All Courses</option></select>
+            <select id="usearch-wing" class="select-control" onchange="runUniversalSearch()" aria-label="Faculty or wing"><option value="">All Faculties / Wings</option></select>
+            <select id="usearch-year" class="select-control" onchange="runUniversalSearch()" aria-label="Year"><option value="">All Years</option></select>
+            <select id="usearch-sort" class="select-control" onchange="runUniversalSearch()" aria-label="Sort results">
+              <option value="">Sort: Best match</option>
+              <option value="newest">Sort: Newest first</option>
+              <option value="oldest">Sort: Oldest first</option>
+              <option value="course">Sort: Course (A–Z)</option>
+              <option value="wing">Sort: Faculty / Wing (A–Z)</option>
+              <option value="title">Sort: Title (A–Z)</option>
+            </select>
+          </div>
+        </div>
+
+        <nav id="usearch-jump" class="usearch-jump" aria-label="Jump to results section"></nav>
+        <div id="usearch-status" class="font-mono usearch-status" aria-live="polite"></div>
+        <div id="usearch-suggest" class="usearch-suggest"></div>
+
+        <section id="usearch-course-sec" class="usearch-section" aria-label="Course photographs results">
+          <h2 class="font-serif usearch-h2"><span class="material-symbols-outlined">groups</span> Course Photographs <span class="usearch-h2-count" id="usearch-course-count"></span></h2>
+          <div id="usearch-course-list" class="search-result-list"></div>
+          <div id="usearch-course-pagination" class="pagination-bar"></div>
+        </section>
+
+        <section id="usearch-event-sec" class="usearch-section" aria-label="Event photographs results">
+          <h2 class="font-serif usearch-h2"><span class="material-symbols-outlined">celebration</span> Event Photographs <span class="usearch-h2-count" id="usearch-event-count"></span></h2>
+          <div class="usearch-carousel">
+            <button type="button" class="usearch-car-btn prev" onclick="scrollUniversalCarousel(-1)" aria-label="Previous event photographs"><span class="material-symbols-outlined">chevron_left</span></button>
+            <div id="usearch-event-strip" class="usearch-strip" tabindex="0"></div>
+            <button type="button" class="usearch-car-btn next" onclick="scrollUniversalCarousel(1)" aria-label="Next event photographs"><span class="material-symbols-outlined">chevron_right</span></button>
+          </div>
+        </section>
+
+        <section id="usearch-docs-sec" class="usearch-section" aria-label="Documents results">
+          <h2 class="font-serif usearch-h2"><span class="material-symbols-outlined">menu_book</span> Documents Archive <span class="usearch-h2-count" id="usearch-docs-count"></span></h2>
+          <div id="usearch-docs-list" class="usearch-docs"></div>
+          <div id="usearch-docs-pagination" class="pagination-bar"></div>
+        </section>
+      </div>
+    </section>

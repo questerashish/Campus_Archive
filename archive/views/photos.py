@@ -5,6 +5,7 @@ Asset Serving & Offline OCR/LLM Analysis Views (`archive/views/photos.py`).
 
 from __future__ import annotations
 
+import base64
 import json
 import re
 import tempfile
@@ -14,11 +15,14 @@ from typing import Any, Dict, List, Optional
 
 import django
 from django.conf import settings
-from django.http import HttpRequest, HttpResponse, JsonResponse
+from django.db import IntegrityError, transaction
+from django.db.models import Q
+from django.http import Http404, HttpRequest, HttpResponse, JsonResponse
 from django.shortcuts import render
 from django.views.decorators.csrf import ensure_csrf_cookie
 
 from ..models import (
+    PHOTO_SYSTEM_META_KEYS,
     AiCapabilityConfig,
     ControlledTag,
     MediaResource,
@@ -26,7 +30,17 @@ from ..models import (
     PhotoCategory,
     TagGroup,
 )
+from ..curation import (
+    clean_accession_id,
+    get_archive_settings,
+    unique_accession_id,
+    normalize_initial_status,
+    normalize_status,
+    set_item_status,
+    upload_too_large,
+)
 from ..ocr_llm import analyze_photo_offline
+from ..photo_enhance import enhance_photo_file, resolve_local_photo_path
 from ..search_index import delete_photo_fts, search_photos_fts, sync_photo_fts
 from ..services import compute_sha256, ensure_archive_seeded, record_audit_event
 from .common import (
@@ -35,11 +49,13 @@ from .common import (
     optional_bootstrap,
     parse_int,
     parse_request_payload,
+    require_admin,
     require_staff,
     resolve_authenticated_user,
 )
 from .storage import (
     IMAGE_EXTENSIONS,
+    VIDEO_EXTENSIONS,
     cleanup_orphaned_asset,
     derive_month_name,
     is_safe_image_url,
@@ -154,11 +170,22 @@ def serve_src_asset_view(request: HttpRequest, asset_path: str) -> HttpResponse:
 
 
 def serve_upload_view(request: HttpRequest, upload_path: str) -> HttpResponse:
+    rel_url = f"/uploads/{upload_path}"
+    owners = MediaResource.objects.filter(
+        Q(image_url=rel_url) | Q(custom_metadata__originalImageUrl=rel_url) | Q(media_url=rel_url)
+    )
+    if (
+        owners.exists()
+        and not owners.filter(status="published").exists()
+        and not resolve_authenticated_user(request)
+    ):
+        raise Http404("Uploaded photo not found")
     return serve_asset_response(
         base_dir=uploads_base_dir(),
         rel_path=upload_path,
-        allowed_exts=IMAGE_EXTENSIONS,
+        allowed_exts=IMAGE_EXTENSIONS | VIDEO_EXTENSIONS,
         not_found_msg="Uploaded photo not found",
+        request=request,
     )
 
 
@@ -234,6 +261,10 @@ def analyze_photo_view(request: HttpRequest, *, actor: Any) -> JsonResponse:
             configured_text_model=configured_text_model,
             local_file_path=temp_path,
         )
+        fields = result.get("fields") if isinstance(result, dict) else None
+        if isinstance(fields, dict) and fields.get("accessionId"):
+            reserved = body.get("reservedAccessionIds") if isinstance(body.get("reservedAccessionIds"), list) else []
+            fields["accessionId"] = unique_accession_id(fields["accessionId"], reserved=[str(r) for r in reserved[:500]])
         return JsonResponse(result)
     finally:
         if temp_path:
@@ -261,6 +292,14 @@ def photos_collection_view(request: HttpRequest) -> JsonResponse:
         faculty = request.GET.get("faculty", "").strip().lower()
 
         qs = MediaResource.objects.all()
+        viewer = resolve_authenticated_user(request)
+        status_f = request.GET.get("status", "").strip().lower()
+        if viewer is None:
+            qs = qs.filter(status="published")
+        elif status_f in ("draft", "pending", "published", "trash"):
+            qs = qs.filter(status=status_f)
+        elif status_f != "any":
+            qs = qs.exclude(status="trash")
         if q and not (person or role_f or appt_f):
             fts_ids = search_photos_fts(q)
             if fts_ids:
@@ -384,10 +423,10 @@ def photos_collection_view(request: HttpRequest) -> JsonResponse:
 
         body = parse_request_payload(request)
         uploaded_file = request.FILES.get("file")
-        accession_id = (
-            str(body.get("accessionId", "")).strip()
-            or f"MCTE-{body.get('year', 1988)}-{uuid.uuid4().hex[:4].upper()}"
-        )
+        site_cfg = get_archive_settings()
+        too_big = upload_too_large(uploaded_file, str(body.get("imageUrl", "")))
+        if too_big:
+            return JsonResponse({"error": "FILE_TOO_LARGE", "message": too_big}, status=413)
         title = str(body.get("title", "")).strip()
         if not title:
             return JsonResponse(
@@ -395,19 +434,28 @@ def photos_collection_view(request: HttpRequest) -> JsonResponse:
                 status=400,
             )
 
-        if MediaResource.objects.filter(accession_id=accession_id).exists():
-            return JsonResponse(
-                {
-                    "error": "ACCESSION_EXISTS",
-                    "message": f"Accession ID '{accession_id}' already exists.",
-                },
-                status=400,
-            )
+        # Accession IDs are never duplicated: a clash auto-increments to the next free id
+        # (MCTE-1999-0001 → MCTE-1999-0002, MCTE-2010-SIGS48 → MCTE-2010-SIGS48-2).
+        requested_acc = clean_accession_id(body.get("accessionId", ""))
+        accession_id = unique_accession_id(
+            requested_acc or f"MCTE-{parse_int(body.get('year'), site_cfg.default_year or 2026)}-0001"
+        )
 
-        year_val = parse_int(body.get("year"), 2026)
+        year_val = parse_int(body.get("year"), site_cfg.default_year or 2026)
         decade_val = f"{(year_val // 10) * 10}s"
-        wing_val = str(body.get("wing", "Signal Wing")).strip() or "Signal Wing"
-        category_val = str(body.get("category", "Course Portrait")).strip() or "Course Portrait"
+        wing_val = (
+            str(body.get("wing", "")).strip()
+            if "wing" in body
+            else (site_cfg.default_wing or "Faculty of Combat Communication & Electronic Warfare (FCC&EW)")
+        )
+        extra_categories = [
+            str(c).strip() for c in (body.get("categories") or []) if str(c).strip()
+        ] if isinstance(body.get("categories"), list) else []
+        category_val = (
+            str(body.get("category", "")).strip()
+            or (extra_categories[0] if extra_categories else "")
+            or "Course Portrait"
+        )
         tags_list = normalize_tag_list(body.get("tags", []))
         named_roll = normalize_named_roll(body.get("namedRoll"), body)
         ensure_tags_and_category_exist(category_val, tags_list, wing_val, named_roll)
@@ -465,7 +513,7 @@ def photos_collection_view(request: HttpRequest) -> JsonResponse:
                 file_hash = compute_sha256(f"{accession_id}::{title}::{image_url[:128]}")
 
         custom_meta = (
-            body.get("customMetadata")
+            {k: v for k, v in body["customMetadata"].items() if k not in PHOTO_SYSTEM_META_KEYS}
             if isinstance(body.get("customMetadata"), dict)
             else {}
         )
@@ -476,9 +524,7 @@ def photos_collection_view(request: HttpRequest) -> JsonResponse:
             or " ".join(x for x in (course_name_val, batch_num_val) if x).strip()
         )
 
-        photo = MediaResource.objects.create(
-            resource_id=accession_id,
-            accession_id=accession_id,
+        create_kwargs = dict(
             title=title,
             caption=str(body.get("caption", "")).strip(),
             image_url=image_url,
@@ -492,16 +538,52 @@ def photos_collection_view(request: HttpRequest) -> JsonResponse:
             course_name=course_name_val,
             batch_number=batch_num_val,
             course_designation=course_desig_val,
-            location=str(body.get("location", "Mhow, MP")).strip() or "Mhow, MP",
+            location=(
+                str(body.get("location", "")).strip()
+                if "location" in body
+                else (site_cfg.default_location or "")
+            ),
             photographer="",
             cabinet_drawer="",
             format_caption="",
             original_checksum=file_hash,
             uploaded_by=actor.username,
+            status=normalize_initial_status(body.get("status"), site_cfg.default_post_status or "published"),
+            categories=[c for c in extra_categories if c != category_val],
             tags=tags_list,
             named_roll=named_roll,
             custom_metadata=custom_meta,
         )
+        photo = None
+        for _attempt in range(6):
+            try:
+                with transaction.atomic():
+                    photo = MediaResource.objects.create(
+                        resource_id=accession_id, accession_id=accession_id, **create_kwargs
+                    )
+                break
+            except IntegrityError:
+                # Another upload claimed this id a moment ago: take the next free one.
+                accession_id = unique_accession_id(accession_id, reserved=[accession_id])
+        if photo is None:
+            return JsonResponse(
+                {"error": "ACCESSION_EXISTS", "message": "Could not allocate a free accession ID."},
+                status=409,
+            )
+        for extra_cat in photo.categories:
+            ensure_tags_and_category_exist(extra_cat, [], "")
+        if body.get("ocrQueue") in (True, "true", "1", 1):
+            # Bulk "upload now, OCR later": the background queue fills the details one by one.
+            from ..ocr_queue import ensure_worker, mark_queued
+
+            mark_queued(
+                photo,
+                batch=str(body.get("ocrBatch") or ""),
+                auto_accession=not requested_acc,
+                filename=str(body.get("originalFileName") or body.get("filename") or ""),
+            )
+            photo.save(update_fields=["custom_metadata"])
+            transaction.on_commit(ensure_worker)
         sync_photo_fts(photo)
 
         record_audit_event(
@@ -510,10 +592,10 @@ def photos_collection_view(request: HttpRequest) -> JsonResponse:
             photo.accession_id,
             f"{actor.display_name} ({actor.role}) uploaded '{photo.title}' in category '{photo.category}'.",
         )
-        return JsonResponse(
-            {"photo": photo.to_dict(), **optional_bootstrap(request, actor)},
-            status=201,
-        )
+        resp_body = {"photo": photo.to_dict(), **optional_bootstrap(request, actor)}
+        if requested_acc and requested_acc != photo.accession_id:
+            resp_body["accessionAdjusted"] = {"requested": requested_acc, "assigned": photo.accession_id}
+        return JsonResponse(resp_body, status=201)
 
     return JsonResponse({"error": "METHOD_NOT_ALLOWED"}, status=405)
 
@@ -524,6 +606,8 @@ def photo_detail_view(request: HttpRequest, photo_id: str) -> JsonResponse:
         return JsonResponse({"error": "PHOTO_NOT_FOUND"}, status=404)
 
     if request.method == "GET":
+        if photo.status != "published" and not resolve_authenticated_user(request):
+            return JsonResponse({"error": "PHOTO_NOT_FOUND"}, status=404)
         return JsonResponse({"photo": photo.to_dict()})
 
     actor, err = auth_or_error(request)
@@ -538,10 +622,10 @@ def photo_detail_view(request: HttpRequest, photo_id: str) -> JsonResponse:
             photo.caption = str(body["caption"]).strip()
         if "category" in body and str(body["category"]).strip():
             photo.category = str(body["category"]).strip()
-        if "wing" in body and str(body["wing"]).strip():
+        if "wing" in body:
             photo.wing = str(body["wing"]).strip()
         if "location" in body:
-            photo.location = str(body["location"]).strip() or "Mhow, MP"
+            photo.location = str(body["location"]).strip()
         if "courseName" in body:
             photo.course_name = str(body["courseName"]).strip()
         if "batchNumber" in body:
@@ -568,7 +652,19 @@ def photo_detail_view(request: HttpRequest, photo_id: str) -> JsonResponse:
         if "namedRoll" in body and isinstance(body["namedRoll"], dict):
             photo.named_roll = normalize_named_roll(body["namedRoll"])
         if "customMetadata" in body and isinstance(body["customMetadata"], dict):
-            photo.custom_metadata = body["customMetadata"]
+            kept = {k: v for k, v in (photo.custom_metadata or {}).items() if k in PHOTO_SYSTEM_META_KEYS}
+            user_meta = {k: v for k, v in body["customMetadata"].items() if k not in PHOTO_SYSTEM_META_KEYS}
+            photo.custom_metadata = {**user_meta, **kept}
+        if "status" in body:
+            set_item_status(photo, normalize_status(body["status"], photo.status or "published"))
+        if "categories" in body and isinstance(body["categories"], list):
+            cats = [str(c).strip() for c in body["categories"] if str(c).strip()]
+            cats = list(dict.fromkeys(cats))
+            if cats and "category" not in body:
+                photo.category = cats[0]
+            photo.categories = [c for c in cats if c != photo.category]
+            for extra_cat in photo.categories:
+                ensure_tags_and_category_exist(extra_cat, [], "")
 
         if "imageUrl" in body and str(body["imageUrl"]).strip():
             cand_url = str(body["imageUrl"]).strip()
@@ -657,6 +753,51 @@ def photo_detail_view(request: HttpRequest, photo_id: str) -> JsonResponse:
     return JsonResponse({"error": "METHOD_NOT_ALLOWED"}, status=405)
 
 
+def apply_photo_ocr_fields(photo: MediaResource, fields: Dict[str, Any]) -> None:
+    """Applies non-empty OCR/LLM-extracted fields to a photo (used by rescan & bulk rescan)."""
+    if fields.get("title"):
+        photo.title = str(fields["title"]).strip()
+    if fields.get("category"):
+        photo.category = str(fields["category"]).strip()
+    if fields.get("wing"):
+        photo.wing = str(fields["wing"]).strip()
+    if fields.get("courseName"):
+        photo.course_name = str(fields["courseName"]).strip()
+    if fields.get("batchNumber"):
+        photo.batch_number = str(fields["batchNumber"]).strip()
+    if fields.get("courseDesignation") or fields.get("courseName") or fields.get("batchNumber"):
+        photo.course_designation = (
+            str(fields.get("courseDesignation") or "").strip()
+            or " ".join(x for x in (photo.course_name, photo.batch_number) if x).strip()
+        )
+    if fields.get("captureDate"):
+        photo.capture_date = str(fields["captureDate"]).strip()
+    if fields.get("captureMonth") or fields.get("captureDate"):
+        photo.capture_month = derive_month_name(
+            str(fields.get("captureMonth") or "").strip(), photo.capture_date
+        )
+    if fields.get("year"):
+        photo.year = parse_int(fields["year"], photo.year)
+        photo.decade = f"{(photo.year // 10) * 10}s"
+    if fields.get("caption"):
+        photo.caption = str(fields["caption"]).strip()
+    if fields.get("tags"):
+        photo.tags = normalize_tag_list(fields["tags"])
+    if isinstance(fields.get("namedRoll"), dict):
+        photo.named_roll = normalize_named_roll(fields["namedRoll"])
+    ensure_tags_and_category_exist(photo.category, photo.tags, photo.wing, photo.named_roll)
+    photo.image_url, _ = rename_tagged_asset(
+        current_url=photo.image_url,
+        url_prefix="/uploads/",
+        base_dir=uploads_base_dir(),
+        allowed_exts=IMAGE_EXTENSIONS,
+        accession_id=photo.accession_id,
+        tags=photo.tags,
+        capture_month=photo.capture_month,
+        capture_date=photo.capture_date,
+    )
+
+
 @require_staff
 def photo_rescan_ocr_view(
     request: HttpRequest, photo_id: str, *, actor: Any
@@ -672,6 +813,10 @@ def photo_rescan_ocr_view(
     photo = MediaResource.objects.filter(resource_id=photo_id).first()
     if not photo:
         return JsonResponse({"error": "PHOTO_NOT_FOUND"}, status=404)
+    if photo.is_video:
+        from .videos import not_for_video_response
+
+        return not_for_video_response()
 
     body = parse_request_payload(request)
     apply_changes = bool(body.get("apply", False))
@@ -700,47 +845,7 @@ def photo_rescan_ocr_view(
     fields = result.get("fields") or {}
 
     if apply_changes and isinstance(fields, dict):
-        if fields.get("title"):
-            photo.title = str(fields["title"]).strip()
-        if fields.get("category"):
-            photo.category = str(fields["category"]).strip()
-        if fields.get("wing"):
-            photo.wing = str(fields["wing"]).strip()
-        if fields.get("courseName"):
-            photo.course_name = str(fields["courseName"]).strip()
-        if fields.get("batchNumber"):
-            photo.batch_number = str(fields["batchNumber"]).strip()
-        if fields.get("courseDesignation") or fields.get("courseName") or fields.get("batchNumber"):
-            photo.course_designation = (
-                str(fields.get("courseDesignation") or "").strip()
-                or " ".join(x for x in (photo.course_name, photo.batch_number) if x).strip()
-            )
-        if fields.get("captureDate"):
-            photo.capture_date = str(fields["captureDate"]).strip()
-        if fields.get("captureMonth") or fields.get("captureDate"):
-            photo.capture_month = derive_month_name(
-                str(fields.get("captureMonth") or "").strip(), photo.capture_date
-            )
-        if fields.get("year"):
-            photo.year = parse_int(fields["year"], photo.year)
-            photo.decade = f"{(photo.year // 10) * 10}s"
-        if fields.get("caption"):
-            photo.caption = str(fields["caption"]).strip()
-        if fields.get("tags"):
-            photo.tags = normalize_tag_list(fields["tags"])
-        if isinstance(fields.get("namedRoll"), dict):
-            photo.named_roll = normalize_named_roll(fields["namedRoll"])
-        ensure_tags_and_category_exist(photo.category, photo.tags, photo.wing, photo.named_roll)
-        photo.image_url, _ = rename_tagged_asset(
-            current_url=photo.image_url,
-            url_prefix="/uploads/",
-            base_dir=uploads_base_dir(),
-            allowed_exts=IMAGE_EXTENSIONS,
-            accession_id=photo.accession_id,
-            tags=photo.tags,
-            capture_month=photo.capture_month,
-            capture_date=photo.capture_date,
-        )
+        apply_photo_ocr_fields(photo, fields)
         photo.save()
         sync_photo_fts(photo)
         record_audit_event(
@@ -757,4 +862,124 @@ def photo_rescan_ocr_view(
             "photo": photo.to_dict(),
             **(optional_bootstrap(request, actor) if apply_changes else {}),
         }
+    )
+
+
+@require_admin
+def photo_enhance_view(request: HttpRequest, photo_id: str, *, actor: Any) -> JsonResponse:
+    """
+    `POST /api/v1/photos/<photo_id>/enhance` (Admin Only)
+    Runs offline Pillow + OpenCV photo enhancement/upscaling and returns a preview
+    data URL (`apply=False`) or persists replacing/copying the photograph (`apply=True`).
+    """
+    if request.method != "POST":
+        return JsonResponse({"error": "METHOD_NOT_ALLOWED"}, status=405)
+
+    photo = MediaResource.objects.filter(resource_id=photo_id).first()
+    if not photo:
+        return JsonResponse({"error": "PHOTO_NOT_FOUND"}, status=404)
+    if photo.is_video:
+        from .videos import not_for_video_response
+
+        return not_for_video_response()
+
+    src_path = resolve_local_photo_path(photo.image_url)
+    if src_path is None:
+        return JsonResponse(
+            {"error": "FILE_NOT_FOUND", "message": "Source photograph file not found on disk."},
+            status=404,
+        )
+
+    body = parse_request_payload(request)
+    apply_changes = bool(body.get("apply", False))
+    mode = str(body.get("mode", "replace")).strip().lower()
+    if mode not in ("replace", "copy"):
+        mode = "replace"
+
+    raw_bytes, out_ext, meta = enhance_photo_file(src_path, body)
+    mime = "image/png" if out_ext == "png" else "image/jpeg"
+    data_url = f"data:{mime};base64,{base64.b64encode(raw_bytes).decode('ascii')}"
+
+    if not apply_changes:
+        return JsonResponse({"applied": False, "dataUrl": data_url, **meta})
+
+    if mode == "copy":
+        new_acc = f"{photo.accession_id}-ENH-{uuid.uuid4().hex[:3].upper()}"
+        new_url, _, _, _, file_hash = persist_asset(
+            base_dir=uploads_base_dir(),
+            url_prefix="/uploads/",
+            allowed_exts=IMAGE_EXTENSIONS,
+            accession_id=new_acc,
+            tags=list(photo.tags or []),
+            capture_month=photo.capture_month,
+            capture_date=photo.capture_date,
+            data_url=data_url,
+        )
+        new_photo = MediaResource.objects.create(
+            resource_id=new_acc,
+            accession_id=new_acc,
+            title=f"{photo.title} (Enhanced)"[:255],
+            caption=photo.caption,
+            image_url=new_url,
+            fallback_image_url=photo.fallback_image_url,
+            category=photo.category,
+            capture_date=photo.capture_date,
+            capture_month=photo.capture_month,
+            year=photo.year,
+            decade=photo.decade,
+            wing=photo.wing,
+            course_name=photo.course_name,
+            batch_number=photo.batch_number,
+            course_designation=photo.course_designation,
+            location=photo.location,
+            photographer=photo.photographer,
+            cabinet_drawer=photo.cabinet_drawer,
+            format_caption=photo.format_caption,
+            original_checksum=file_hash,
+            uploaded_by=actor.username,
+            tags=list(photo.tags or []),
+            named_roll=dict(photo.named_roll or {}),
+            custom_metadata=dict(photo.custom_metadata or {}),
+        )
+        sync_photo_fts(new_photo)
+        record_audit_event(
+            actor,
+            "ENHANCE_PHOTO_COPY",
+            new_photo.accession_id,
+            f"Admin '{actor.username}' created enhanced copy of '{photo.accession_id}' ({meta['width']}x{meta['height']}).",
+        )
+        return JsonResponse(
+            {"applied": True, "mode": "copy", "photo": new_photo.to_dict(), **meta, **optional_bootstrap(request, actor)},
+            status=201,
+        )
+
+    old_url = photo.image_url
+    new_url, _, _, _, file_hash = persist_asset(
+        base_dir=uploads_base_dir(),
+        url_prefix="/uploads/",
+        allowed_exts=IMAGE_EXTENSIONS,
+        accession_id=photo.accession_id,
+        tags=list(photo.tags or []),
+        capture_month=photo.capture_month,
+        capture_date=photo.capture_date,
+        data_url=data_url,
+    )
+    photo.image_url = new_url
+    photo.original_checksum = file_hash
+    photo.save()
+    if old_url != new_url:
+        cleanup_orphaned_asset(
+            asset_url=old_url,
+            url_prefix="/uploads/",
+            base_dir=uploads_base_dir(),
+            still_referenced_fn=lambda u: MediaResource.objects.filter(image_url=u).exists(),
+        )
+    record_audit_event(
+        actor,
+        "ENHANCE_PHOTO_REPLACE",
+        photo.accession_id,
+        f"Admin '{actor.username}' enhanced '{photo.accession_id}' ({meta['width']}x{meta['height']}).",
+    )
+    return JsonResponse(
+        {"applied": True, "mode": "replace", "photo": photo.to_dict(), **meta, **optional_bootstrap(request, actor)}
     )

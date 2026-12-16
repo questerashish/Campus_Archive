@@ -15,31 +15,61 @@
             <button type="button" id="manage-tab-docs" class="btn-outline" onclick="setManageKind('docs')">Documents</button>
             <button type="button" class="btn-outline" onclick="switchView('upload'); chooseUploadMode('course', false);">+ Upload Photo</button>
             <button type="button" class="btn-outline" onclick="switchView('upload'); chooseUploadMode('doc', false);">+ Upload Document</button>
-            <button type="button" class="btn-outline" onclick="switchView('docs')">Knowledge Page</button>
+            <button type="button" id="manage-screen-options-btn" class="btn-outline" aria-expanded="false" aria-controls="manage-screen-options" onclick="toggleScreenOptions('manage')">
+              <span class="material-symbols-outlined" style="font-size:16px;">view_column</span>
+              <span>Screen Options</span>
+            </button>
           </div>
         </div>
+
+        <!-- Screen Options drawer (per-user, saved to the account) -->
+        <div id="manage-screen-options" class="archival-card screen-options-drawer" style="display:none;">
+          <div class="kicker">SCREEN OPTIONS</div>
+          <div style="display:flex;gap:18px;flex-wrap:wrap;align-items:flex-end;">
+            <fieldset class="screen-options-cols">
+              <legend class="meta-label">Columns</legend>
+              <label><input type="checkbox" data-screen-col="accession" /> Accession ID</label>
+              <label><input type="checkbox" data-screen-col="status" /> Status</label>
+              <label><input type="checkbox" data-screen-col="author" /> Author</label>
+              <label><input type="checkbox" data-screen-col="course" /> Course</label>
+              <label><input type="checkbox" data-screen-col="tags" /> Tags</label>
+              <label><input type="checkbox" data-screen-col="file" /> File Name</label>
+              <label><input type="checkbox" data-screen-col="checksum" /> Checksum</label>
+              <label><input type="checkbox" data-screen-col="uploader" /> Uploader</label>
+            </fieldset>
+            <div>
+              <label class="meta-label" for="manage-per-page">Items per page</label>
+              <input id="manage-per-page" type="number" min="6" max="200" step="1" class="input-control" style="width:110px;" />
+            </div>
+            <button type="button" class="btn-primary" onclick="saveScreenOptions('manage')">Apply</button>
+            <span id="manage-screen-options-feedback" class="font-mono" style="font-size:11px;color:var(--success);"></span>
+          </div>
+        </div>
+
+        <!-- WordPress-style status views -->
+        <nav id="manage-status-tabs" class="status-views" aria-label="Filter by status"></nav>
 
         <div class="archival-card" style="padding:18px;gap:12px;">
           <div style="display:grid;grid-template-columns:minmax(220px,2fr) repeat(auto-fit,minmax(145px,1fr)) auto;gap:10px;align-items:end;">
             <div>
               <label class="meta-label" for="manage-search-input">Search Title / ID / Person / Tag</label>
-              <input id="manage-search-input" class="input-control" placeholder="Search title, accession, course, person, filename..." oninput="renderManagePanel()" />
+              <input id="manage-search-input" class="input-control" placeholder="Search title, accession, course, person, filename..." oninput="resetManagePage(); renderManagePanel()" />
             </div>
             <div>
               <label class="meta-label" for="manage-type-filter">Category / Doc Type</label>
-              <select id="manage-type-filter" class="select-control" onchange="renderManagePanel()">
+              <select id="manage-type-filter" class="select-control" onchange="resetManagePage(); renderManagePanel()">
                 <option value="">All Categories &amp; Types</option>
               </select>
             </div>
             <div>
               <label class="meta-label" for="manage-wing-filter">Wing / Faculty</label>
-              <select id="manage-wing-filter" class="select-control" onchange="renderManagePanel()">
+              <select id="manage-wing-filter" class="select-control" onchange="resetManagePage(); renderManagePanel()">
                 <option value="">All Wings</option>
               </select>
             </div>
             <div>
               <label class="meta-label" for="manage-month-filter">Month</label>
-              <select id="manage-month-filter" class="select-control" onchange="renderManagePanel()">
+              <select id="manage-month-filter" class="select-control" onchange="resetManagePage(); renderManagePanel()">
                 <option value="">All Months</option>
                 <option value="January">January</option>
                 <option value="February">February</option>
@@ -57,13 +87,13 @@
             </div>
             <div>
               <label class="meta-label" for="manage-year-filter">Year</label>
-              <select id="manage-year-filter" class="select-control" onchange="renderManagePanel()">
+              <select id="manage-year-filter" class="select-control" onchange="resetManagePage(); renderManagePanel()">
                 <option value="">All Years</option>
               </select>
             </div>
             <div>
               <label class="meta-label" for="manage-vis-filter">Doc Visibility</label>
-              <select id="manage-vis-filter" class="select-control" onchange="renderManagePanel()">
+              <select id="manage-vis-filter" class="select-control" onchange="resetManagePage(); renderManagePanel()">
                 <option value="">All Visibility</option>
                 <option value="public">Public</option>
                 <option value="staff_only">Staff Only</option>
@@ -74,6 +104,28 @@
           <div id="manage-status" class="font-mono" style="font-size:11px;color:var(--text-muted);"></div>
         </div>
 
-        <div id="manage-list" style="display:flex;flex-direction:column;gap:10px;"></div>
+        <!-- Bulk Actions toolbar -->
+        <div class="bulk-toolbar" role="toolbar" aria-label="Bulk actions">
+          <label class="bulk-select-all">
+            <input type="checkbox" id="manage-select-all" onchange="toggleManageSelectAll(this.checked)" />
+            <span>Select all on page</span>
+          </label>
+          <select id="manage-bulk-action" class="select-control" style="max-width:230px;" onchange="renderBulkValueControl()" aria-label="Bulk action"></select>
+          <span id="manage-bulk-value-wrap" style="display:contents;"></span>
+          <button type="button" id="manage-bulk-apply" class="btn-primary" onclick="applyManageBulkAction()">Apply</button>
+          <span id="manage-selection-count" class="font-mono" style="font-size:11px;color:var(--text-muted);"></span>
+          <span id="manage-bulk-feedback" class="font-mono" style="font-size:11px;"></span>
+          <div style="margin-left:auto;display:flex;gap:6px;" role="group" aria-label="View mode">
+            <button type="button" id="manage-view-list" class="btn-outline view-mode-btn" onclick="setManageViewMode('list')" title="List view">
+              <span class="material-symbols-outlined" style="font-size:18px;">view_list</span>
+            </button>
+            <button type="button" id="manage-view-grid" class="btn-outline view-mode-btn" onclick="setManageViewMode('grid')" title="Grid view">
+              <span class="material-symbols-outlined" style="font-size:18px;">grid_view</span>
+            </button>
+          </div>
+        </div>
+
+        <div id="manage-list" class="manage-list"></div>
+        <div id="manage-pagination" class="pagination-bar"></div>
       </div>
     </section>

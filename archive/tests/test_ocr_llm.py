@@ -80,9 +80,9 @@ class OcrAndLlmExtractionTests(BaseArchiveTestCase):
         draw.text(
             (36, 40),
             "MCTE MHOW\nDE-48 BATCH PORTRAIT\n14 NOV 1984\nSIGNAL WING\n"
-            "Sitting: Brig. R. K. Verma (Comdt), Col. S. P. Kulkarni\n"
-            "Standing Row 1: Lt. A. K. Deshmukh, Lt. M. G. Sharma\n"
-            "Standing Row 2: Capt. N. T. Pillai, Lt. V. D. Rao",
+            "Sitting: Brig. R. K. Maple (Comdt), Col. S. P. Quartz\n"
+            "Standing Row 1: Lt. A. K. Sage, Lt. M. G. Harbor\n"
+            "Standing Row 2: Capt. N. T. Thorn, Lt. V. D. Lark",
             fill="black",
             font=font,
         )
@@ -105,9 +105,9 @@ class OcrAndLlmExtractionTests(BaseArchiveTestCase):
         self.assertIn("RapidOCR", body["ocrEngine"])
         self.assertTrue(body["fields"]["title"])
         self.assertEqual(body["fields"]["wing"], "Signal Wing")
-        self.assertIn("Verma", body["fields"]["sittingRow"])
-        self.assertIn("Deshmukh", body["fields"]["standingRow1"])
-        self.assertIn("Rao", body["fields"]["standingRow2"])
+        self.assertIn("Maple", body["fields"]["sittingRow"])
+        self.assertIn("Sage", body["fields"]["standingRow1"])
+        self.assertIn("Lark", body["fields"]["standingRow2"])
         roll_cells = body["fields"]["namedRoll"]
         self.assertTrue(len(roll_cells["sitting"]) >= 1)
         # First sitting officer has explicit "(Comdt)" -> Staff; second has no appointment -> Student by default
@@ -125,7 +125,7 @@ class OcrAndLlmExtractionTests(BaseArchiveTestCase):
     def test_mcte_course_plaque_ocr_parenthetical_appointments_and_cross_role_search(self) -> None:
         """
         Verifies parsing MCTE course plaques with SIGS (RC) 73 COURSE, FCC&EW faculty,
-        date range, parenthetical Staff appointments like 'Col Preetal Parkhi (OC, Sr Wg)',
+        date range, parenthetical Staff appointments like 'Col Alpha Bravo (OC, Sr Wg)',
         and un-colonized consecutive Standing rows — plus same-person cross-role filtering.
         """
         from pathlib import Path
@@ -138,11 +138,11 @@ class OcrAndLlmExtractionTests(BaseArchiveTestCase):
             "COMMUNICATION\n"
             "WARFARE?\n"
             "of\n"
-            "Lt Col Uday Mohan Aga, Lt Col Navin Kumar, Col Preetal Parkhi (OC, Sr Wg), Col Deepak Thakur (Offg Cdr, FCC&EW),\n"
-            "Lt Col Manab Kumar Pal, Lt Col Udit Chaturvedi, Lt Col Sumeet Bhardwaj.\n"
-            "Standing Lt Col Sunny Kumar, Lt Col Abhimanyu Singh, Lt Col Babeeta Bist, Lt Col Rishabh Sood, Lt Col Mohan Singh Bisht,\n"
-            "LtCol Kumar Amit Yadav\n"
-            "Standing Col Nitesh Bhardwaj, Lt Col Kulbir Singh, Lt Col Kartik Bisht, Lt Col Sunil Kumar Panwar."
+            "Lt Col Charlie Delta Echo, Lt Col Foxtrot Golf, Col Alpha Bravo (OC, Sr Wg), Col Hotel Juliet (Offg Cdr, FCC&EW),\n"
+            "Lt Col Kilo Golf Lima, Lt Col Mike Oscar, Lt Col Papa Quebec.\n"
+            "Standing Lt Col Romeo Golf, Lt Col Sierra Tango, Lt Col Uniform Victor, Lt Col Whiskey Yankee, Lt Col Delta Tango Zulu,\n"
+            "LtCol Golf Amber Birch\n"
+            "Standing Col Cedar Quebec, Lt Col Dune Tango, Lt Col Ember Zulu, Lt Col Fern Golf Grove."
         )
         plaque_ocr = _clean_mcte_ocr_text(raw_plaque_ocr)
         self.assertIn("MILITARY COLLEGE OF TELECOMMUNICATION ENGINEERING, MHOW (MP)", plaque_ocr)
@@ -187,27 +187,27 @@ class OcrAndLlmExtractionTests(BaseArchiveTestCase):
         self.assertEqual(len(roll["standing1"]), 6)
         self.assertEqual(len(roll["standing2"]), 4)
 
-        preetal_cell = next(c for c in roll["sitting"] if "Preetal Parkhi" in c["name"])
-        self.assertEqual(preetal_cell["name"], "Col Preetal Parkhi")
-        self.assertEqual(preetal_cell["role"], "Staff")
-        self.assertEqual(preetal_cell["appointment"], "OC, Sr Wg")
+        alpha_cell = next(c for c in roll["sitting"] if "Alpha Bravo" in c["name"])
+        self.assertEqual(alpha_cell["name"], "Col Alpha Bravo")
+        self.assertEqual(alpha_cell["role"], "Staff")
+        self.assertEqual(alpha_cell["appointment"], "OC, Sr Wg")
 
         # Sitting officer WITHOUT any given appointment MUST default to Student
-        aga_cell = next(c for c in roll["sitting"] if "Uday Mohan Aga" in c["name"])
-        self.assertEqual(aga_cell["role"], "Student")
-        self.assertEqual(aga_cell["appointment"], "")
+        echo_cell = next(c for c in roll["sitting"] if "Charlie Delta Echo" in c["name"])
+        self.assertEqual(echo_cell["role"], "Student")
+        self.assertEqual(echo_cell["appointment"], "")
 
-        thakur_cell = next(c for c in roll["sitting"] if "Deepak Thakur" in c["name"])
-        self.assertEqual(thakur_cell["name"], "Col Deepak Thakur")
-        self.assertEqual(thakur_cell["appointment"], "Offg Cdr, FCC&EW")
+        kilo_cell = next(c for c in roll["sitting"] if "Hotel Juliet" in c["name"])
+        self.assertEqual(kilo_cell["name"], "Col Hotel Juliet")
+        self.assertEqual(kilo_cell["appointment"], "Offg Cdr, FCC&EW")
 
         # Standing Lt Cols/Cols in RC course remain Student trainees (not forced to Staff)
         self.assertEqual(roll["standing1"][0]["role"], "Student")
-        self.assertEqual(roll["standing1"][-1]["name"], "Lt Col Kumar Amit Yadav")
-        self.assertEqual(roll["standing2"][0]["name"], "Col Nitesh Bhardwaj")
+        self.assertEqual(roll["standing1"][-1]["name"], "Lt Col Golf Amber Birch")
+        self.assertEqual(roll["standing2"][0]["name"], "Col Cedar Quebec")
         self.assertEqual(roll["standing2"][0]["role"], "Student")
 
-        # Cross-photo role intersection: Col Preetal Parkhi appears as Staff (Instructor) in 2 photos and Student in 1 photo
+        # Cross-photo role intersection: Col Alpha Bravo appears as Staff (Instructor) in 2 photos and Student in 1 photo
         mgr_tok = self._login("manager", "manager123").json()["sessionToken"]
         for acc, year, course, roll_payload in (
             (
@@ -215,8 +215,8 @@ class OcrAndLlmExtractionTests(BaseArchiveTestCase):
                 2026,
                 "SIGS (RC) 73 COURSE",
                 {
-                    "sitting": [{"name": "Col Preetal Parkhi", "role": "Staff", "appointment": "OC, Sr Wg", "faculty": "FCC&EW"}],
-                    "standing1": [{"name": "Lt Col Sunny Kumar", "role": "Student"}],
+                    "sitting": [{"name": "Col Alpha Bravo", "role": "Staff", "appointment": "OC, Sr Wg", "faculty": "FCC&EW"}],
+                    "standing1": [{"name": "Lt Col Romeo Golf", "role": "Student"}],
                     "standing2": [],
                 },
             ),
@@ -225,8 +225,8 @@ class OcrAndLlmExtractionTests(BaseArchiveTestCase):
                 2025,
                 "SIGS (RC) 71 COURSE",
                 {
-                    "sitting": [{"name": "Col Preetal Parkhi", "role": "Staff", "appointment": "Instructor", "faculty": "FCC&EW"}],
-                    "standing1": [{"name": "Maj. V. Nair", "role": "Student"}],
+                    "sitting": [{"name": "Col Alpha Bravo", "role": "Staff", "appointment": "Instructor", "faculty": "FCC&EW"}],
+                    "standing1": [{"name": "Maj. V. Nimbus", "role": "Student"}],
                     "standing2": [],
                 },
             ),
@@ -235,8 +235,8 @@ class OcrAndLlmExtractionTests(BaseArchiveTestCase):
                 2012,
                 "YO-42 COURSE",
                 {
-                    "sitting": [{"name": "Brig. K. Sen", "role": "Staff", "appointment": "Commandant"}],
-                    "standing1": [{"name": "Col Preetal Parkhi", "role": "Student", "appointment": "Officer Trainee"}],
+                    "sitting": [{"name": "Brig. K. Opal", "role": "Staff", "appointment": "Commandant"}],
+                    "standing1": [{"name": "Col Alpha Bravo", "role": "Student", "appointment": "Officer Trainee"}],
                     "standing2": [],
                 },
             ),
@@ -259,20 +259,20 @@ class OcrAndLlmExtractionTests(BaseArchiveTestCase):
             )
             self.assertEqual(r.status_code, 201)
 
-        # Querying Preetal overall -> 3 photos
-        all_p = self.client.get("/api/v1/photos?person=Col Preetal Parkhi").json()
+        # Querying Alpha overall -> 3 photos
+        all_p = self.client.get("/api/v1/photos?person=Col Alpha Bravo").json()
         self.assertEqual(all_p["total"], 3)
 
-        # Querying Preetal as Staff -> ONLY the 2 Instructor/OC photos (ignores Brig. K. Sen sitting in MCTE-2012-YO42!)
-        staff_p = self.client.get("/api/v1/photos?person=Preetal&role=Staff").json()
+        # Querying Alpha as Staff -> ONLY the 2 Instructor/OC photos (ignores Brig. K. Opal sitting in MCTE-2012-YO42!)
+        staff_p = self.client.get("/api/v1/photos?person=Alpha&role=Staff").json()
         self.assertEqual(staff_p["total"], 2)
         self.assertEqual(
             {p["accessionId"] for p in staff_p["photos"]},
             {"MCTE-2026-RC73", "MCTE-2025-RC71"},
         )
 
-        # Querying Preetal as Student -> ONLY the 1 Student photo (ignores Students in standing1 of 2026/2025 photos!)
-        stud_p = self.client.get("/api/v1/photos?person=Preetal&role=Student").json()
+        # Querying Alpha as Student -> ONLY the 1 Student photo (ignores Students in standing1 of 2026/2025 photos!)
+        stud_p = self.client.get("/api/v1/photos?person=Alpha&role=Student").json()
         self.assertEqual(stud_p["total"], 1)
         self.assertEqual(stud_p["photos"][0]["accessionId"], "MCTE-2012-YO42")
 
@@ -292,30 +292,30 @@ class OcrAndLlmExtractionTests(BaseArchiveTestCase):
 
         # Comma-less plaque row with compound ranks and parenthetical appointments
         row_text = (
-            "Col Preetal Parkhi (OC, Sr Wg) Lt Col R K Sharma (DS) "
-            "Maj A S Gill Capt M S Negi Nb Sub Subhash"
+            "Col Alpha Bravo (OC, Sr Wg) Lt Col R K Harbor (DS) "
+            "Maj A S Iris Capt M S Jasper Nb Sub Kestrel"
         )
         split_names = _split_ocr_names(row_text)
         self.assertEqual(
             split_names,
             [
-                "Col Preetal Parkhi (OC, Sr Wg)",
-                "Lt Col R K Sharma (DS)",
-                "Maj A S Gill",
-                "Capt M S Negi",
-                "Nb Sub Subhash",
+                "Col Alpha Bravo (OC, Sr Wg)",
+                "Lt Col R K Harbor (DS)",
+                "Maj A S Iris",
+                "Capt M S Jasper",
+                "Nb Sub Kestrel",
             ],
         )
 
         # LLM dict item accidentally combining two ranked names gets split automatically
         cells = _to_role_cells(
-            [{"name": "Maj Gen K K Rao Lt Col P S Verma", "role": "Staff"}],
+            [{"name": "Maj Gen K K Lark Lt Col P S Maple", "role": "Staff"}],
             default_role="Staff",
         )
-        self.assertEqual([c["name"] for c in cells], ["Maj Gen K K Rao", "Lt Col P S Verma"])
+        self.assertEqual([c["name"] for c in cells], ["Maj Gen K K Lark", "Lt Col P S Maple"])
 
         # Prompt has clear Rank-Boundary rule and zero schema prose placeholders
-        prompt = _build_llm_prompt("Sitting: Maj A Sharma Capt B Verma", "test.jpg", {}, ["Course Portrait"], [])
+        prompt = _build_llm_prompt("Sitting: Maj A Harbor Capt B Maple", "test.jpg", {}, ["Course Portrait"], [])
         self.assertIn("ENDS immediately BEFORE the next Rank word starts", prompt)
         self.assertNotIn("string like MCTE-YYYY-NNN", prompt)
 
@@ -362,18 +362,18 @@ class OcrAndLlmExtractionTests(BaseArchiveTestCase):
         """
         from ..ocr_llm import _build_llm_prompt, _normalize_fields
 
-        prompt = _build_llm_prompt("Sitting: Lt Col A B Verma (CI) Maj C D Rao", "course.jpg", {}, ["Course Portrait"], [])
+        prompt = _build_llm_prompt("Sitting: Lt Col A B Maple (CI) Maj C D Lark", "course.jpg", {}, ["Course Portrait"], [])
         self.assertIn("ALL names WITHOUT any explicitly written appointment MUST", prompt)
 
         norm = _normalize_fields(
             {
                 "category": "Course Portrait",
                 "sittingRow": [
-                    {"rank": "Lt Col", "name": "A B Verma", "appointment": "CI", "role": "Staff"},
-                    {"rank": "Maj", "name": "C D Rao", "appointment": "", "role": "Staff"},
+                    {"rank": "Lt Col", "name": "A B Maple", "appointment": "CI", "role": "Staff"},
+                    {"rank": "Maj", "name": "C D Lark", "appointment": "", "role": "Staff"},
                 ],
                 "standingRow1": [
-                    {"rank": "Capt", "name": "Capt E F Nair", "appointment": "", "role": ""},
+                    {"rank": "Capt", "name": "Capt E F Nimbus", "appointment": "", "role": ""},
                 ],
             },
             {
@@ -391,46 +391,51 @@ class OcrAndLlmExtractionTests(BaseArchiveTestCase):
             ["Course Portrait"],
         )
         sit = norm["namedRoll"]["sitting"]
-        self.assertEqual(sit[0]["name"], "Lt Col A B Verma")
+        self.assertEqual(sit[0]["name"], "Lt Col A B Maple")
         self.assertEqual(sit[0]["role"], "Staff")
         self.assertEqual(sit[0]["appointment"], "CI")
         # Even though LLM sent role='Staff', missing appointment -> overridden to Student!
-        self.assertEqual(sit[1]["name"], "Maj C D Rao")
+        self.assertEqual(sit[1]["name"], "Maj C D Lark")
         self.assertEqual(sit[1]["role"], "Student")
         self.assertEqual(sit[1]["appointment"], "")
         self.assertEqual(norm["namedRoll"]["standing1"][0]["role"], "Student")
 
         html = self.client.get("/").content.decode("utf-8")
-        for el_id in ('id="up-event-type"', 'id="up-location"', 'id="up-title-label"', 'id="up-add-tag-input"', 'id="up-add-tag-btn"', 'id="edit-event-type"', 'id="edit-location"'):
+        for el_id in ('id="up-title-label"', 'id="up-course-label"', 'id="up-add-tag-input"', 'id="up-add-tag-btn"', 'id="up-named-roll-panel"', 'id="edit-named-roll-panel"'):
             self.assertIn(el_id, html)
-        self.assertIn('<option value="Exercise">Exercise</option>', html)
-        self.assertIn('<option value="Social">Social</option>', html)
+        self.assertNotIn('id="up-event-type"', html)
+        self.assertNotIn('id="up-location"', html)
+        self.assertNotIn('id="edit-event-type"', html)
+        self.assertNotIn('id="edit-location"', html)
 
         mgr_tok = self._login("manager", "manager123").json()["sessionToken"]
         evt_resp = self.client.post(
             "/api/v1/photos",
             data=json.dumps({
-                "accessionId": "MCTE-2026-EVT-EX",
                 "title": "Field Exercise Vajra",
                 "category": "Ceremonial Parade",
-                "wing": "Combat Wing",
+                "wing": "",
                 "courseName": "RC 75",
-                "captureDate": "2026-03-14",
                 "year": 2026,
                 "captureMonth": "March",
-                "location": "Training Area Alpha, Mhow",
-                "caption": "Field exercise photography",
-                "tags": "Exercise, RC 75, Signal Drill",
-                "customMetadata": {"eventType": "Exercise"},
+                "location": "",
+                "caption": "",
+                "tags": "RC 75, Signal Drill",
+                "customMetadata": {},
             }),
             content_type="application/json",
             HTTP_AUTHORIZATION=f"Bearer {mgr_tok}",
         )
         self.assertEqual(evt_resp.status_code, 201)
         saved_p = evt_resp.json()["photo"]
+        self.assertEqual(saved_p["title"], "Field Exercise Vajra")
         self.assertEqual(saved_p["courseName"], "RC 75")
-        self.assertEqual(saved_p["location"], "Training Area Alpha, Mhow")
-        self.assertEqual(saved_p["customMetadata"]["eventType"], "Exercise")
-        self.assertIn("Exercise", saved_p["tags"])
-        self.assertIn("Signal Drill", saved_p["tags"])
+        self.assertEqual(saved_p["captureMonth"], "March")
+        self.assertEqual(saved_p["year"], 2026)
+        self.assertEqual(saved_p["category"], "Ceremonial Parade")
+        self.assertEqual(saved_p["wing"], "")
+        self.assertEqual(saved_p["location"], "")
+        self.assertEqual(saved_p["caption"], "")
+        self.assertEqual(saved_p["customMetadata"], {})
+        self.assertEqual(saved_p["tags"], ["RC 75", "Signal Drill"])
 

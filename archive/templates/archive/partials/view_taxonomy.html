@@ -1,35 +1,36 @@
     <section id="view-taxonomy" class="view-panel">
-      <div class="interior-page">
+      <div class="interior-page" style="max-width:none;width:100%;">
         <div class="page-header">
           <div>
-            <h1 class="font-serif" style="font-size:32px;">Categories &amp; Tags</h1>
+            <h1 class="font-serif" style="font-size:32px;">Categories, Tags &amp; People</h1>
           </div>
         </div>
 
-        <div class="two-col-grid">
-          <!-- Photo Categories Column -->
+        <div class="taxonomy-grid">
+          <!-- ================= CATEGORIES (hierarchical) ================= -->
           <div style="display:flex;flex-direction:column;gap:16px;">
             <div class="archival-card" style="padding:20px;gap:14px;">
-              <h2 class="font-serif" style="font-size:22px;">New Category</h2>
+              <h2 class="font-serif" style="font-size:22px;">Add New Category</h2>
               <form onsubmit="createCategory(event)" style="display:flex;flex-direction:column;gap:12px;">
                 <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
                   <div>
-                    <label class="meta-label" for="cat-name">Category Name *</label>
+                    <label class="meta-label" for="cat-name">Name *</label>
                     <input id="cat-name" class="input-control" placeholder="Category name" required />
                   </div>
                   <div>
-                    <label class="meta-label" for="cat-code">Code *</label>
-                    <input id="cat-code" class="input-control" placeholder="Category code" required />
+                    <label class="meta-label" for="cat-code">Code</label>
+                    <input id="cat-code" class="input-control" placeholder="Auto from name" />
                   </div>
-                </div>
-                <div>
-                  <label class="meta-label" for="cat-wing">Primary Wing</label>
-                  <select id="cat-wing" class="select-control">
-                    <option value="Signal Wing">Signal Wing</option>
-                    <option value="Faculty of Telecom">Faculty of Telecom</option>
-                    <option value="Parade Ground">Parade Ground</option>
-                    <option value="Combat Wing">Combat Wing</option>
-                  </select>
+                  <div>
+                    <label class="meta-label" for="cat-parent">Parent Category</label>
+                    <select id="cat-parent" class="select-control"></select>
+                  </div>
+                  <div>
+                    <label class="meta-label" for="cat-wing">Primary Wing</label>
+                    <select id="cat-wing" class="select-control">
+                      <option value="Signal Wing">Signal Wing</option>
+                    </select>
+                  </div>
                 </div>
                 <div>
                   <label class="meta-label" for="cat-desc">Description</label>
@@ -43,29 +44,27 @@
             </div>
 
             <div class="archival-card" style="padding:20px;gap:12px;">
-              <div class="kicker">EXISTING CATEGORIES</div>
-              <div id="categories-list" style="display:flex;flex-direction:column;gap:10px;"></div>
+              <div class="kicker">CATEGORY TREE</div>
+              <div id="categories-list" class="category-tree"></div>
             </div>
           </div>
 
-          <!-- Controlled Tags Column -->
+          <!-- ================= TAGS (table with counts, quick edit, merge) ================= -->
           <div style="display:flex;flex-direction:column;gap:16px;">
             <div class="archival-card" style="padding:20px;gap:14px;">
-              <h2 class="font-serif" style="font-size:22px;">New Tag</h2>
+              <h2 class="font-serif" style="font-size:22px;">Add New Tags</h2>
+              <p class="font-mono" style="font-size:11px;color:var(--text-muted);margin:0;">
+                Choose a group (Course, Faculty, Wing, Appointment…), then type one tag per line — add one or many at once.
+                Anything that already exists is reported and not added twice.
+              </p>
               <form onsubmit="createTag(event)" style="display:flex;flex-direction:column;gap:12px;">
-                <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+                <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;">
                   <div>
-                    <label class="meta-label" for="tag-label">Tag / Option Label *</label>
-                    <input id="tag-label" class="input-control" placeholder="Tag label" required />
+                    <label class="meta-label" for="tag-group">Tag Group</label>
+                    <select id="tag-group" class="select-control" onchange="checkTagLabelsLive()"></select>
                   </div>
                   <div>
-                    <label class="meta-label" for="tag-group">Tag Group / Category</label>
-                    <select id="tag-group" class="select-control"></select>
-                  </div>
-                </div>
-                <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
-                  <div>
-                    <label class="meta-label" for="tag-applies-role">Applies To Role (Optional)</label>
+                    <label class="meta-label" for="tag-applies-role">Applies To Role</label>
                     <select id="tag-applies-role" class="select-control">
                       <option value="">All Roles</option>
                       <option value="Staff">Staff Only</option>
@@ -77,19 +76,111 @@
                     <input id="tag-synonyms" class="input-control" placeholder="Synonyms" />
                   </div>
                 </div>
-                <div style="display:flex;align-items:center;gap:10px;">
-                  <button type="submit" class="btn-primary">Add Tag / Option</button>
-                  <span id="tag-feedback" class="font-mono" style="font-size:12px;color:var(--success);"></span>
+                <div>
+                  <label class="meta-label" for="tag-label">Tag Labels * (one per line)</label>
+                  <textarea id="tag-label" rows="4" class="textarea-control" required oninput="checkTagLabelsLive()"
+                    placeholder="e.g.&#10;SIGS(YO)-131&#10;TCC-48&#10;Faculty of Telecom"></textarea>
+                  <div id="tag-exists-hint" class="tag-exists-hint" aria-live="polite"></div>
                 </div>
+                <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+                  <button type="submit" class="btn-primary">Add Tags</button>
+                  <button type="button" class="btn-outline" onclick="importTagCandidates()" title="Fill the box with values already used on photos/documents for this group that are not tags yet — review, then click Add Tags">
+                    <span class="material-symbols-outlined" style="font-size:16px;">playlist_add</span>
+                    <span>Import from archive</span>
+                  </button>
+                </div>
+                <div id="tag-feedback" class="tag-feedback" aria-live="polite"></div>
               </form>
             </div>
 
             <div class="archival-card" style="padding:20px;gap:12px;">
-              <div class="kicker">EXISTING CONTROLLED TAGS</div>
-              <div id="tags-list" style="display:flex;flex-direction:column;gap:10px;"></div>
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
+                <div class="kicker" style="margin:0;">TAGS</div>
+                <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+                  <input id="tags-table-search" class="input-control" style="width:200px;padding:6px 10px;" placeholder="Search tags..." oninput="TAG_TABLE_PAGE = 1; renderTagsTable()" />
+                  <select id="tags-table-group" class="select-control" style="width:180px;padding:6px 10px;" onchange="TAG_TABLE_PAGE = 1; renderTagsTable()" aria-label="Filter by tag group"></select>
+                  <select id="tags-table-sort" class="select-control" style="width:150px;padding:6px 10px;" onchange="renderTagsTable()" aria-label="Sort tags">
+                    <option value="name">Sort: Name</option>
+                    <option value="count">Sort: Most Used</option>
+                    <option value="unused">Sort: Unused First</option>
+                  </select>
+                  <button type="button" class="btn-outline" onclick="findDuplicateTags()">
+                    <span class="material-symbols-outlined" style="font-size:16px;">content_copy</span>
+                    <span>Find Duplicates</span>
+                  </button>
+                </div>
+              </div>
+              <div id="tags-duplicates" style="display:none;"></div>
+              <div class="bulk-toolbar" style="padding:8px 10px;">
+                <span id="tags-selection-count" class="font-mono" style="font-size:11px;color:var(--text-muted);">0 selected</span>
+                <select id="tags-merge-target" class="select-control" style="max-width:260px;padding:6px 10px;" aria-label="Merge into"></select>
+                <button type="button" class="btn-primary" onclick="mergeSelectedTags()">Merge Selected Into</button>
+                <span id="tags-merge-feedback" class="font-mono" style="font-size:11px;"></span>
+              </div>
+              <div class="table-scroll">
+                <table class="wp-table" id="tags-table">
+                  <thead>
+                    <tr>
+                      <th style="width:28px;"><input type="checkbox" id="tags-select-all" onchange="toggleAllTags(this.checked)" aria-label="Select all tags on page" /></th>
+                      <th>Name</th>
+                      <th>Slug</th>
+                      <th>Group</th>
+                      <th>Shown On</th>
+                      <th style="text-align:right;">Count</th>
+                      <th style="width:150px;"></th>
+                    </tr>
+                  </thead>
+                  <tbody id="tags-list"></tbody>
+                </table>
+              </div>
+              <div id="tags-pagination" class="pagination-bar"></div>
             </div>
           </div>
         </div>
+
+        <!-- ================= PEOPLE DATABASE (names in every photo's named roll) ================= -->
+        <div id="people-db" class="archival-card" style="padding:20px;gap:12px;margin-top:18px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
+            <div>
+              <div class="kicker" style="margin:0;">PEOPLE DATABASE</div>
+              <div class="font-mono" style="font-size:12px;color:var(--text-muted);">Everyone named in any photograph. Fix a name, rank or appointment once and it is corrected in every photo; merge OCR spelling variants into one person.</div>
+            </div>
+            <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+              <input id="people-search" class="input-control" style="width:220px;padding:6px 10px;" placeholder="Search people..." oninput="PEOPLE_PAGE = 1; renderPeopleTable()" />
+              <select id="people-sort" class="select-control" style="width:160px;padding:6px 10px;" onchange="renderPeopleTable()" aria-label="Sort people">
+                <option value="count">Most photos</option>
+                <option value="name">Name A–Z</option>
+              </select>
+              <button type="button" class="btn-outline" onclick="findSimilarPeople()" title="Find names that are probably the same person spelled differently">
+                <span class="material-symbols-outlined" style="font-size:16px;">join_inner</span><span>Find similar names</span>
+              </button>
+              <button type="button" class="btn-outline" onclick="loadPeopleDb(true)"><span class="material-symbols-outlined" style="font-size:16px;">refresh</span></button>
+            </div>
+          </div>
+          <div id="people-similar" style="display:none;"></div>
+          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+            <span id="people-selection-count" class="font-mono" style="font-size:11px;color:var(--text-muted);">0 selected</span>
+            <input id="people-merge-name" class="input-control" style="max-width:300px;padding:6px 10px;" placeholder="Merge selected into this name…" list="people-merge-options" />
+            <datalist id="people-merge-options"></datalist>
+            <button type="button" class="btn-primary" onclick="mergeSelectedPeople()">Merge Selected</button>
+            <span id="people-feedback" class="font-mono" style="font-size:12px;"></span>
+          </div>
+          <div style="overflow-x:auto;">
+            <table class="wp-table" id="people-table">
+              <thead>
+                <tr>
+                  <th style="width:28px;"><input type="checkbox" id="people-select-all" onchange="toggleAllPeople(this.checked)" aria-label="Select all people on page" /></th>
+                  <th>Name (with rank)</th>
+                  <th>Appointment</th>
+                  <th>Role</th>
+                  <th style="width:90px;">Photos</th>
+                  <th style="width:190px;">Actions</th>
+                </tr>
+              </thead>
+              <tbody id="people-list"><tr><td colspan="6" class="font-mono" style="color:var(--text-muted);">Loading…</td></tr></tbody>
+            </table>
+          </div>
+          <div id="people-pagination" class="pagination-bar"></div>
+        </div>
       </div>
     </section>
-

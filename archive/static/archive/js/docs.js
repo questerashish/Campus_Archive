@@ -41,6 +41,9 @@ function toggleDocReaderToolbar(forceOpen) {
   if (!bar) return;
   const open = typeof forceOpen === 'boolean' ? forceOpen : !bar.classList.contains('open');
   bar.classList.toggle('open', open);
+  // Opened for editing (Manage → Edit): document on the left, edit form beside it.
+  const shell = bar.closest('.doc-reader-shell');
+  if (shell) shell.classList.toggle('side-panel', open && shell.dataset.editMode === '1');
   if (btn) btn.setAttribute('aria-expanded', open ? 'true' : 'false');
   if (lbl) lbl.textContent = open ? 'Hide Toolbar' : 'Show Toolbar';
 }
@@ -136,7 +139,7 @@ function populateDocsFilterSelects() {
   const fWing = document.getElementById('docs-filter-wing');
   if (fWing) {
     const cur = fWing.value;
-    const wings = [...new Set([...getGroupTags('wing'), ...docs.map((d) => d.wing).filter(Boolean)])].sort();
+    const wings = [...new Set([...getGroupOptions('wing').map((t) => t.canonicalLabel), ...docs.map((d) => d.wing).filter(Boolean)])].sort();
     fWing.innerHTML = '<option value="">All Wings</option>' + wings.map((w) => `<option value="${escapeHtml(w)}">${escapeHtml(w)}</option>`).join('');
     if (cur) fWing.value = cur;
   }
@@ -147,6 +150,15 @@ function populateDocsFilterSelects() {
     const years = [...new Set(docs.map((d) => d.year).filter(Boolean))].sort((a, b) => b - a);
     fYear.innerHTML = '<option value="">All Years</option>' + years.map((y) => `<option value="${escapeHtml(y)}">${escapeHtml(y)}</option>`).join('');
     if (cur) fYear.value = cur;
+  }
+
+  const fCourse = document.getElementById('docs-filter-course');
+  if (fCourse) {
+    const cur = fCourse.value;
+    const courses = [...new Set([...getGroupOptions('course').map((t) => t.canonicalLabel), ...docs.map((d) => d.courseName).filter(Boolean)])]
+      .sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+    fCourse.innerHTML = '<option value="">All Courses</option>' + courses.map((c) => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join('');
+    if (cur) fCourse.value = cur;
   }
 
   const fTag = document.getElementById('docs-filter-tag');
@@ -177,6 +189,13 @@ async function handleDocFilePicked(e) {
   const st = document.getElementById('doc-up-ai-status');
   const fb = document.getElementById('doc-up-feedback');
   fb.textContent = '';
+  const sizeErr = typeof checkUploadSize === 'function' ? checkUploadSize(file) : '';
+  if (sizeErr) {
+    fb.style.color = 'var(--danger)';
+    fb.textContent = sizeErr;
+    e.target.value = '';
+    return;
+  }
   DOC_UPLOAD_FILE = file;
   DOC_UPLOAD_ORIG_NAME = file.name;
   st.textContent = `Streaming & extracting "${file.name}" offline...`;
@@ -247,6 +266,41 @@ function pollDocIndexingStatus(docId, statusEl) {
   }, 800);
 }
 
+function mergeDocAuthorCourseTags(rawTags, author = '', courseName = '', batchNumber = '') {
+  const base = Array.isArray(rawTags)
+    ? rawTags.map((x) => String(x || '').trim()).filter(Boolean)
+    : String(rawTags || '').split(',').map((x) => x.trim()).filter(Boolean);
+  const out = [];
+  const seen = new Set();
+  const addTag = (val) => {
+    const clean = String(val || '').replace(/\s+/g, ' ').trim();
+    if (!clean) return;
+    const low = clean.toLowerCase();
+    if (seen.has(low)) return;
+    seen.add(low);
+    out.push(clean);
+  };
+  base.forEach(addTag);
+  if ((STATE.settings || {}).autoTagAuthorCourse === false) return out;
+  if (author) {
+    String(author).split(/[,;\n]+/).forEach((part) => {
+      const cand = part.trim();
+      if (cand && !['un-named', 'unnamed', 'unknown', 'none', 'n/a', 'na'].includes(cand.toLowerCase())) {
+        addTag(cand);
+      }
+    });
+  }
+  const cClean = String(courseName || '').replace(/\s+/g, ' ').trim();
+  const bClean = String(batchNumber || '').replace(/\s+/g, ' ').trim();
+  if (cClean) {
+    addTag(cClean);
+    if (bClean && !cClean.toLowerCase().includes(bClean.toLowerCase())) {
+      addTag(`${cClean} ${bClean}`);
+    }
+  }
+  return out;
+}
+
 async function submitDocUpload(e) {
   e.preventDefault();
   const fb = document.getElementById('doc-up-feedback');
@@ -264,15 +318,26 @@ async function submitDocUpload(e) {
   fd.append('title', document.getElementById('doc-up-title').value.trim());
   fd.append('docType', document.getElementById('doc-up-type').value);
   fd.append('visibility', document.getElementById('doc-up-visibility').value);
-  fd.append('author', document.getElementById('doc-up-author').value.trim());
+  const docAuthor = document.getElementById('doc-up-author').value.trim();
+  const docCourse = document.getElementById('doc-up-course').value.trim();
+  const docBatch = document.getElementById('doc-up-batch').value.trim();
+  const mergedDocTags = mergeDocAuthorCourseTags(
+    document.getElementById('doc-up-tags').value,
+    docAuthor,
+    docCourse,
+    docBatch
+  );
+  fd.append('author', docAuthor);
   fd.append('wing', document.getElementById('doc-up-wing').value);
-  fd.append('courseName', document.getElementById('doc-up-course').value.trim());
-  fd.append('batchNumber', document.getElementById('doc-up-batch').value.trim());
+  fd.append('courseName', docCourse);
+  fd.append('batchNumber', docBatch);
   fd.append('captureDate', document.getElementById('doc-up-date').value);
   fd.append('year', String(Number(document.getElementById('doc-up-year').value) || 2025));
   fd.append('captureMonth', document.getElementById('doc-up-month').value);
   fd.append('summary', document.getElementById('doc-up-summary').value.trim());
-  fd.append('tags', document.getElementById('doc-up-tags').value);
+  fd.append('tags', mergedDocTags.join(', '));
+  fd.append('status', document.getElementById('doc-up-status')?.value || (STATE.settings || {}).defaultPostStatus || 'published');
+  fd.append('customMetadata', JSON.stringify(collectCustomFields('doc-up')));
 
   const res = await fetch('/api/v1/docs', {
     method: 'POST',
@@ -295,78 +360,121 @@ async function submitDocUpload(e) {
   DOC_UPLOAD_FILE = null;
   DOC_UPLOAD_ORIG_NAME = '';
   document.getElementById('doc-upload-form').reset();
+  if (data.document.status && data.document.status !== 'published') {
+    fb.textContent += ` • Saved as ${data.document.status === 'pending' ? 'Pending Review' : 'Draft'} (not yet public)`;
+  }
   applyBootstrap(data.bootstrap);
+  if (typeof applyUploadDefaults === 'function') applyUploadDefaults(true);
 }
 
-async function runBulkDocUpload() {
+let DOC_BULK_RUNNING = false;
+let DOC_BULK_SKIPPED = []; // File objects that failed in the last run (for "Retry Skipped")
+
+function docBulkRow(progressEl, file) {
+  const row = document.createElement('div');
+  row.className = 'meta-box font-mono doc-bulk-row';
+  row.style.fontSize = '12px';
+  row.innerHTML = `<span class="doc-bulk-state">Queued</span> — <strong>${escapeHtml(file.name)}</strong> <span class="doc-bulk-detail"></span>`;
+  progressEl.appendChild(row);
+  const set = (state, detail, color) => {
+    row.querySelector('.doc-bulk-state').textContent = state;
+    row.querySelector('.doc-bulk-detail').textContent = detail ? `— ${detail}` : '';
+    row.style.color = color || '';
+  };
+  return { row, set };
+}
+
+// Each document: extract → save immediately → next. Any failure skips that document only.
+async function runBulkDocUpload(opts = {}) {
+  if (DOC_BULK_RUNNING) return;
   const filesInput = document.getElementById('doc-bulk-files');
   const progressEl = document.getElementById('doc-bulk-progress');
-  const files = filesInput && filesInput.files ? Array.from(filesInput.files) : [];
+  const summaryEl = document.getElementById('doc-bulk-summary');
+  const startBtn = document.getElementById('doc-bulk-start-btn');
+  const retryBtn = document.getElementById('doc-bulk-retry-btn');
+  const files = opts.retrySkipped
+    ? DOC_BULK_SKIPPED.slice()
+    : (filesInput && filesInput.files ? Array.from(filesInput.files) : []);
   if (!files.length) {
-    progressEl.innerHTML = '<div class="font-mono" style="color:var(--danger);font-size:12px;">Choose one or more document files first.</div>';
+    summaryEl.style.color = 'var(--danger)';
+    summaryEl.textContent = opts.retrySkipped ? 'Nothing to retry.' : 'Choose one or more document files first.';
     return;
   }
   const vis = document.getElementById('doc-bulk-vis').value || 'public';
+  const status = (STATE.settings || {}).bulkUploadStatus || 'draft';
+  DOC_BULK_RUNNING = true;
+  if (startBtn) startBtn.disabled = true;
+  if (retryBtn) retryBtn.style.display = 'none';
   progressEl.innerHTML = '';
+  const rows = files.map((f) => docBulkRow(progressEl, f));
   let lastBootstrap = null;
-  for (const file of files) {
-    const row = document.createElement('div');
-    row.className = 'meta-box font-mono';
-    row.style.fontSize = '12px';
-    row.textContent = `Processing "${file.name}"...`;
-    progressEl.appendChild(row);
-    try {
-      const afd = new FormData();
-      afd.append('file', file);
-      afd.append('filename', file.name);
-      const aRes = await fetch('/api/v1/docs/analyze', {
-        method: 'POST',
-        headers: authHeaders(true),
-        body: afd,
-      });
-      const aData = await aRes.json();
-      const f = (aRes.ok && aData.fields) ? aData.fields : {};
-
-      const sfd = new FormData();
-      sfd.append('file', file);
-      sfd.append('originalFileName', file.name);
-      sfd.append('title', f.title || file.name.replace(/\.[^.]+$/, ''));
-      sfd.append('docType', f.docType || 'Handbook / Manual');
-      sfd.append('visibility', vis);
-      sfd.append('author', f.author || '');
-      sfd.append('wing', f.wing || '');
-      sfd.append('courseName', f.courseName || '');
-      sfd.append('batchNumber', f.batchNumber || '');
-      sfd.append('captureDate', f.captureDate || '');
-      sfd.append('year', String(f.year || 2025));
-      sfd.append('captureMonth', f.captureMonth || '');
-      sfd.append('summary', f.summary || '');
-      sfd.append('tags', JSON.stringify(f.tags || []));
-
-      const sRes = await fetch('/api/v1/docs', {
-        method: 'POST',
-        headers: authHeaders(true),
-        body: sfd,
-      });
-      const sData = await sRes.json();
-      if (sRes.ok) {
-        lastBootstrap = sData.bootstrap;
-        row.style.color = 'var(--success)';
-        if (sData.queuedAsync) {
-          row.textContent = `Saved "${file.name}" -> ${sData.document.fileName} (indexing in background...)`;
-          pollDocIndexingStatus(sData.document.id, row);
-        } else {
-          row.textContent = `Saved "${file.name}" -> ${sData.document.fileName} (${sData.indexedChunks || 0} chunks)`;
+  let saved = 0;
+  const skipped = [];
+  try {
+    for (let i = 0; i < files.length; i += 1) {
+      const file = files[i];
+      const ui = rows[i];
+      summaryEl.style.color = 'var(--secondary)';
+      summaryEl.textContent = `Processing ${i + 1} of ${files.length} • ${saved} saved • ${skipped.length} skipped`;
+      const tooBig = typeof checkUploadSize === 'function' ? checkUploadSize(file) : '';
+      if (tooBig) { ui.set('Skipped', tooBig, 'var(--danger)'); skipped.push(file); continue; }
+      try {
+        ui.set('Extracting…', '', 'var(--secondary)');
+        const afd = new FormData();
+        afd.append('file', file);
+        afd.append('filename', file.name);
+        const aRes = await fetchWithServerRetry('/api/v1/docs/analyze', { method: 'POST', headers: authHeaders(true), body: afd },
+          (msg) => ui.set('Waiting…', msg, 'var(--secondary)'));
+        const aData = await aRes.json().catch(() => ({}));
+        if (!aRes.ok || !aData.fields) {
+          ui.set('Skipped', `extraction failed: ${(aData && (aData.message || aData.error)) || `HTTP ${aRes.status}`}`, 'var(--danger)');
+          skipped.push(file);
+          continue;
         }
-      } else {
-        row.style.color = 'var(--danger)';
-        row.textContent = `Failed "${file.name}": ${(sData && (sData.message || sData.error)) || 'Error'}`;
+        const f = aData.fields;
+        ui.set('Saving…', f.title || '', 'var(--secondary)');
+        const sfd = new FormData();
+        sfd.append('file', file);
+        sfd.append('originalFileName', file.name);
+        sfd.append('title', f.title || file.name.replace(/\.[^.]+$/, ''));
+        sfd.append('docType', f.docType || 'Handbook / Manual');
+        sfd.append('visibility', vis);
+        sfd.append('author', f.author || '');
+        sfd.append('wing', f.wing || '');
+        sfd.append('courseName', f.courseName || '');
+        sfd.append('batchNumber', f.batchNumber || '');
+        sfd.append('captureDate', f.captureDate || '');
+        sfd.append('year', String(f.year || new Date().getFullYear()));
+        sfd.append('captureMonth', f.captureMonth || '');
+        sfd.append('summary', f.summary || '');
+        sfd.append('tags', JSON.stringify(mergeDocAuthorCourseTags(f.tags || [], f.author || '', f.courseName || '', f.batchNumber || '')));
+        sfd.append('status', status);
+        const sRes = await fetchWithServerRetry('/api/v1/docs', { method: 'POST', headers: authHeaders(true), body: sfd },
+          (msg) => ui.set('Waiting…', msg, 'var(--secondary)'));
+        const sData = await sRes.json().catch(() => ({}));
+        if (!sRes.ok || !sData.document) {
+          ui.set('Skipped', `save failed: ${(sData && (sData.message || sData.error)) || `HTTP ${sRes.status}`}`, 'var(--danger)');
+          skipped.push(file);
+          continue;
+        }
+        saved += 1;
+        lastBootstrap = sData.bootstrap || lastBootstrap;
+        ui.set('Saved', `${sData.document.accessionId} • ${sData.document.fileName}${sData.queuedAsync ? ' (indexing in background…)' : ` (${sData.indexedChunks || 0} chunks)`}`, 'var(--success)');
+        if (sData.queuedAsync) pollDocIndexingStatus(sData.document.id, ui.row.querySelector('.doc-bulk-detail'));
+      } catch (err) {
+        ui.set('Skipped', (err && err.message) || 'network error', 'var(--danger)');
+        skipped.push(file);
       }
-    } catch (err) {
-      row.style.color = 'var(--danger)';
-      row.textContent = `Error "${file.name}": ${err.message}`;
     }
+  } finally {
+    DOC_BULK_RUNNING = false;
+    if (startBtn) startBtn.disabled = false;
   }
+  DOC_BULK_SKIPPED = skipped;
+  if (retryBtn) retryBtn.style.display = skipped.length ? '' : 'none';
+  summaryEl.style.color = skipped.length ? 'var(--danger)' : 'var(--success)';
+  summaryEl.textContent = `Done: ${saved} saved${saved ? ` as ${status === 'pending' ? 'Pending Review' : status}` : ''} • ${skipped.length} skipped`
+    + (skipped.length ? ' — press Retry Skipped, or upload those one by one.' : '.');
   if (lastBootstrap) applyBootstrap(lastBootstrap);
 }
 
@@ -384,14 +492,17 @@ async function runDocsSearch() {
   const year = document.getElementById('docs-filter-year')?.value || '';
   const tag = document.getElementById('docs-filter-tag')?.value || '';
   const vis = document.getElementById('docs-filter-vis')?.value || '';
+  const course = document.getElementById('docs-filter-course')?.value || '';
 
   if (q) params.set('q', q);
+  if (course) params.set('course', course);
   if (docType) params.set('docType', docType);
   if (wing) params.set('wing', wing);
   if (month) params.set('month', month);
   if (year) params.set('year', year);
   if (tag) params.set('tag', tag);
   if (vis && STATE.authenticated) params.set('visibility', vis);
+  params.set('status', 'published');
 
   const res = await fetch(`/api/v1/docs?${params.toString()}`, { headers: authHeaders() });
   if (!res.ok) return;
@@ -408,7 +519,7 @@ function selectDocsTopic(topic) {
 }
 
 function clearDocsFilters() {
-  ['docs-search-input', 'docs-filter-type', 'docs-filter-wing', 'docs-filter-month', 'docs-filter-year', 'docs-filter-tag', 'docs-filter-vis'].forEach((id) => {
+  ['docs-search-input', 'docs-filter-type', 'docs-filter-wing', 'docs-filter-month', 'docs-filter-year', 'docs-filter-tag', 'docs-filter-vis', 'docs-filter-course', 'docs-sort'].forEach((id) => {
     const el = document.getElementById(id);
     if (el) el.value = '';
   });
@@ -423,12 +534,38 @@ function filterDocsByTag(tag) {
   }
 }
 
+let DOCS_PAGE = 1;
+let DOCS_LIST_KEY = '';
+let DOCS_LAST_ARGS = [null, {}];
+let DOC_NAV_IDS = [];
+
+function goDocsPage(page) {
+  DOCS_PAGE = page;
+  renderDocsGrid(...DOCS_LAST_ARGS);
+  document.getElementById('docs-grid')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
 function renderDocsGrid(customList = null, searchMeta = {}) {
   const grid = document.getElementById('docs-grid');
   const statusEl = document.getElementById('docs-search-status');
   renderDocsTopicAndTagFilters();
   if (!grid) return;
-  const list = customList !== null ? customList : (STATE.documents || []);
+  const docSort = document.getElementById('docs-sort')?.value || '';
+  const docCourse = document.getElementById('docs-filter-course')?.value || '';
+  const list = sortArchiveList((customList !== null ? customList : (STATE.documents || []))
+    .filter(isPublishedItem)
+    .filter((d) => !docCourse || (d.courseName || '') === docCourse), docSort);
+  DOC_NAV_IDS = list.map((d) => d.id);
+  const listKey = `${searchMeta.query || ''}|${DOC_NAV_IDS.join(',')}`;
+  if (listKey !== DOCS_LIST_KEY) {
+    DOCS_LIST_KEY = listKey;
+    DOCS_PAGE = 1;
+  }
+  const perPage = getPerPage('docs');
+  const pages = Math.max(1, Math.ceil(list.length / perPage));
+  DOCS_PAGE = Math.min(Math.max(1, DOCS_PAGE), pages);
+  DOCS_LAST_ARGS = [customList, searchMeta];
+  const docCols = typeof getScreenColumns === 'function' ? getScreenColumns('docs') : new Set(['author', 'course']);
   const activeTag = document.getElementById('docs-filter-tag')?.value || '';
   const activeTopic = document.getElementById('docs-filter-type')?.value || '';
   if (statusEl) {
@@ -444,15 +581,25 @@ function renderDocsGrid(customList = null, searchMeta = {}) {
   }
   if (!list.length) {
     grid.innerHTML = '<div class="meta-box" style="grid-column:1/-1;padding:24px;">No publications matched the active topic or tag filters. Try clearing filters or selecting All Topics.</div>';
+    if (typeof renderPagination === 'function') renderPagination('docs-pagination', 1, 0, perPage, 'goDocsPage');
     return;
   }
-  grid.innerHTML = list.map((d) => {
+  const pageList = list.slice((DOCS_PAGE - 1) * perPage, DOCS_PAGE * perPage);
+  if (typeof renderPagination === 'function') {
+    renderPagination('docs-pagination', DOCS_PAGE, list.length, perPage, 'goDocsPage');
+  }
+  grid.innerHTML = renderWithGroupHeads(pageList, list, docSort, (d) => {
     const bylineParts = [
-      d.author ? `By ${d.author}` : '',
+      d.author && docCols.has('author') ? `By ${d.author}` : '',
       d.wing,
-      [d.courseName, d.batchNumber].filter(Boolean).join(' '),
+      docCols.has('course') ? [d.courseName, d.batchNumber].filter(Boolean).join(' ') : '',
       [d.captureMonth, d.year].filter(Boolean).join(' '),
     ].filter(Boolean);
+    const staffMeta = STATE.authenticated ? [
+      docCols.has('accession') ? d.accessionId : '',
+      docCols.has('uploader') && d.uploadedBy ? `Uploaded by @${d.uploadedBy}` : '',
+      docCols.has('checksum') && d.originalChecksum ? `SHA-256 ${String(d.originalChecksum).slice(0, 12)}…` : '',
+    ].filter(Boolean) : [];
     const excerpt = d.snippet || d.summary || 'Open publication to read full indexed sections offline.';
     return `
     <article class="doc-blog-card">
@@ -471,6 +618,7 @@ function renderDocsGrid(customList = null, searchMeta = {}) {
 
         <h3 class="doc-blog-title" onclick="openDocViewerModal('${escapeJsAttr(d.id)}')">${escapeHtml(d.title)}</h3>
         ${bylineParts.length ? `<div class="doc-blog-byline">${escapeHtml(bylineParts.join(' • '))}</div>` : ''}
+        ${staffMeta.length ? `<div class="font-mono" style="font-size:10px;color:var(--text-muted);">${escapeHtml(staffMeta.join(' • '))}</div>` : ''}
 
         ${d.bestLocationLabel ? `
           <div class="meta-box" style="padding:10px 12px;font-size:12px;line-height:1.5;">
@@ -497,7 +645,7 @@ function renderDocsGrid(customList = null, searchMeta = {}) {
       </div>
     </article>
   `;
-  }).join('');
+  });
 }
 
 async function openDocViewerModal(docId, opts = {}) {
@@ -525,12 +673,17 @@ async function openDocViewerModal(docId, opts = {}) {
   dl.setAttribute('download', d.fileName);
 
   const iframe = document.getElementById('doc-viewer-iframe');
+  const render = ensureDocRenderBox();
+  render.innerHTML = '';
   if (d.fileExt === 'pdf' && safeUrl !== '#') {
     iframe.src = safeUrl;
     iframe.style.display = 'block';
+    setDocTextHeading(false);
   } else {
     iframe.src = 'about:blank';
     iframe.style.display = 'none';
+    // Word, PowerPoint, Excel, scans/images, text… are drawn right here on the site.
+    loadDocRendering(d);
   }
 
   document.getElementById('doc-viewer-summary-box').textContent = d.summary || 'No abstract/summary entered.';
@@ -560,11 +713,17 @@ async function openDocViewerModal(docId, opts = {}) {
     document.getElementById('doc-edit-author').value = d.author || '';
     document.getElementById('doc-edit-summary').value = d.summary || '';
     document.getElementById('doc-edit-tags').value = (d.tags || []).join(', ');
+    const docStatusSel = document.getElementById('doc-edit-status');
+    if (docStatusSel) docStatusSel.value = d.status === 'trash' ? 'draft' : (d.status || 'published');
+    renderCustomFields('doc-edit', d.customMetadata || {});
     document.getElementById('doc-edit-feedback').textContent = '';
   } else {
     editForm.style.display = 'none';
   }
 
+  if (typeof updateDocViewerNav === 'function') updateDocViewerNav(d.id);
+  const shell = modal.querySelector('.doc-reader-shell');
+  if (shell && !opts.preserveToolbar) shell.dataset.editMode = opts.openToolbar && STATE.authenticated && STATE.currentUser ? '1' : '';
   if (opts.openToolbar) {
     toggleDocReaderToolbar(true);
   } else if (!opts.preserveToolbar) {
@@ -592,10 +751,60 @@ function renderActiveDocChunks() {
   `).join('');
 }
 
+function ensureDocRenderBox() {
+  let box = document.getElementById('doc-viewer-render');
+  if (!box) {
+    box = document.createElement('div');
+    box.id = 'doc-viewer-render';
+    box.className = 'doc-render';
+    const iframe = document.getElementById('doc-viewer-iframe');
+    iframe.insertAdjacentElement('afterend', box);
+  }
+  return box;
+}
+
+function setDocTextHeading(rendered) {
+  const h = document.getElementById('doc-viewer-chunks-heading');
+  if (h) h.textContent = rendered ? 'TEXT FOUND IN THIS DOCUMENT (SEARCHABLE)' : 'DOCUMENT PAGES / SLIDES / SECTIONS';
+}
+
+let DOC_RENDER_SEQ = 0;
+async function loadDocRendering(d) {
+  const box = ensureDocRenderBox();
+  const seq = ++DOC_RENDER_SEQ;
+  box.innerHTML = '<div class="doc-render-loading"><span class="material-symbols-outlined">progress_activity</span> Opening document…</div>';
+  let data = null;
+  try {
+    const res = await fetch(`/api/v1/docs/${encodeURIComponent(d.id)}/preview`, { headers: authHeaders() });
+    data = await res.json().catch(() => null);
+    if (!res.ok) throw new Error((data && (data.message || data.error)) || `HTTP ${res.status}`);
+  } catch (err) {
+    if (seq !== DOC_RENDER_SEQ) return;
+    box.innerHTML = `<div class="doc-render-note">Could not open this document here (${escapeHtml(err.message)}). Use <strong>Open / Download</strong> for the original.</div>`;
+    setDocTextHeading(false);
+    return;
+  }
+  if (seq !== DOC_RENDER_SEQ) return; // user moved to another document
+  if (data.kind === 'pdf') {
+    box.innerHTML = '';
+    const iframe = document.getElementById('doc-viewer-iframe');
+    iframe.src = data.url;
+    iframe.style.display = 'block';
+    setDocTextHeading(true);
+    return;
+  }
+  // Server-rendered HTML: all text is escaped server-side; only data: images are embedded.
+  box.innerHTML = (data.note ? `<div class="doc-render-note">${escapeHtml(data.note)}</div>` : '') + (data.html || '');
+  setDocTextHeading(true);
+}
+
 function closeDocViewerModal() {
   const modal = document.getElementById('doc-viewer-modal');
   const iframe = document.getElementById('doc-viewer-iframe');
   if (iframe) iframe.src = 'about:blank';
+  DOC_RENDER_SEQ += 1;
+  const render = document.getElementById('doc-viewer-render');
+  if (render) render.innerHTML = '';
   if (modal) modal.classList.remove('open');
 }
 
@@ -616,7 +825,13 @@ async function saveEditingDoc(e) {
       courseName: document.getElementById('doc-edit-course').value.trim(),
       author: document.getElementById('doc-edit-author').value.trim(),
       summary: document.getElementById('doc-edit-summary').value.trim(),
-      tags: document.getElementById('doc-edit-tags').value,
+      tags: mergeDocAuthorCourseTags(
+        document.getElementById('doc-edit-tags').value,
+        document.getElementById('doc-edit-author').value.trim(),
+        document.getElementById('doc-edit-course').value.trim()
+      ).join(', '),
+      status: document.getElementById('doc-edit-status')?.value || ACTIVE_DOC_ITEM.status || 'published',
+      customMetadata: collectCustomFields('doc-edit'),
     }),
   });
   const data = await res.json();
@@ -633,16 +848,9 @@ async function saveEditingDoc(e) {
 
 async function deleteEditingDoc() {
   if (!ACTIVE_DOC_ITEM) return;
-  if (!window.confirm(`Delete "${ACTIVE_DOC_ITEM.title}" from the Knowledge Archive?`)) return;
-  const res = await fetch(`/api/v1/docs/${encodeURIComponent(ACTIVE_DOC_ITEM.id)}`, {
-    method: 'DELETE',
-    headers: authHeaders(),
-  });
-  const data = await res.json();
-  if (res.ok && data.bootstrap) {
-    closeDocViewerModal();
-    applyBootstrap(data.bootstrap);
-  }
+  if (!window.confirm(`Move "${ACTIVE_DOC_ITEM.title}" to Trash? You can restore it from Manage → Trash.`)) return;
+  const data = await runBulkRequest('doc', [ACTIVE_DOC_ITEM.id], 'trash');
+  if (data) closeDocViewerModal();
 }
 
 async function rescanEditingDocOcr() {

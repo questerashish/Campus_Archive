@@ -24,8 +24,11 @@ function populateCategoryAndTagSelects() {
     el.value = cur;
   });
 
+  const orderedCats = typeof categoryTreeOrder === 'function' ? categoryTreeOrder() : cats.map((c) => ({ cat: c, depth: 0 }));
   const catFormOpts =
-    cats.map((c) => `<option value="${escapeHtml(c.name)}">${escapeHtml(c.name)}</option>`).join('') +
+    orderedCats
+      .map(({ cat: c, depth }) => `<option value="${escapeHtml(c.name)}">${'— '.repeat(depth)}${escapeHtml(c.name)}</option>`)
+      .join('') +
     `<option value="${OTHER_SENTINEL}">+ Other (Add New Category)...</option>`;
 
   ['up-category', 'edit-category'].forEach((id) => {
@@ -103,6 +106,7 @@ function renderSectionCarousel(section) {
       document.getElementById('events-title').textContent = 'No event photos yet';
     }
     document.getElementById(`${section}-caption`).textContent = '';
+    if (section === 'courses') { const nm = document.getElementById('courses-names'); if (nm) nm.innerHTML = ''; }
     tagsEl.innerHTML = '';
     strip.innerHTML = '';
     return;
@@ -116,20 +120,33 @@ function renderSectionCarousel(section) {
   img.style.display = 'block';
   img.src = p.imageUrl;
   img.alt = p.title;
+  applySectionZoom(section);
+  if (typeof markCarouselVideo === 'function') markCarouselVideo(section, p);
 
   document.getElementById(`${section}-counter`).textContent = `${labelPrefix} ${st.index + 1} / ${list.length}`;
   document.getElementById(`${section}-accession`).textContent = p.accessionId;
   if (section === 'courses') {
+    // Course plaque: one centred line with the course, then only the names, row by row.
     document.getElementById('courses-designation').textContent = p.courseDesignation || p.category;
+    document.getElementById('courses-kicker').textContent = '';
+    document.getElementById('courses-caption').textContent = '';
+    const namesHtml = typeof rollCaptionHtml === 'function' ? rollCaptionHtml(p.namedRoll || {}, [], { dark: true }) : '';
+    const namesEl = document.getElementById('courses-names');
+    if (namesEl) namesEl.innerHTML = namesHtml;
+    else document.getElementById('courses-caption').textContent = p.caption || '';
   } else {
     document.getElementById('events-category').textContent = p.category;
+    const coursePart = p.courseName || p.courseDesignation || '';
+    const datePart = [p.captureMonth, p.year].filter(Boolean).join(' ');
+    document.getElementById('events-kicker').textContent =
+      [p.category, coursePart, datePart].filter(Boolean).join(' • ');
+    document.getElementById('events-caption').textContent = '';
   }
-  document.getElementById(`${section}-kicker`).textContent =
-    `${p.category} • ${p.wing}${p.captureDate ? ' • ' + p.captureDate : (p.captureMonth || p.year ? ' • ' + [p.captureMonth, p.year].filter(Boolean).join(' ') : '')}`;
-  document.getElementById(`${section}-title`).textContent = p.title;
-  document.getElementById(`${section}-caption`).textContent = p.caption;
+  document.getElementById(`${section}-title`).textContent = section === 'courses'
+    ? (p.courseDesignation || [p.courseName, p.batchNumber].filter(Boolean).join(' ') || p.title)
+    : p.title;
 
-  tagsEl.innerHTML = (p.tags || [])
+  tagsEl.innerHTML = section === 'courses' ? '' : (p.tags || [])
     .map(
       (t) => `<button type="button" class="glass-pill font-mono" style="padding:4px 10px;font-size:11px;cursor:pointer;" onclick="filterLandingByTag('${escapeJsAttr(t)}')">#${escapeHtml(t)}</button>`
     )
@@ -153,12 +170,65 @@ function renderSectionCarousel(section) {
     .join('');
 }
 
+function applySectionZoom(section) {
+  const st = SECTION_STATE[section];
+  if (!st) return;
+  const zoom = Number(st.zoom || 1);
+  const img = document.getElementById(`${section}-hero-img`);
+  const lbl = document.getElementById(`${section}-zoom-label`);
+  const backdrop = img ? img.closest('.carousel-backdrop') : null;
+  if (lbl) lbl.textContent = `${Math.round(zoom * 100)}%`;
+  if (!img) return;
+  if (Math.abs(zoom - 1) < 0.01) {
+    img.style.width = '100%';
+    img.style.height = '100%';
+    img.style.maxWidth = '100%';
+    img.style.maxHeight = '100%';
+    if (backdrop) {
+      backdrop.scrollTop = 0;
+      backdrop.scrollLeft = 0;
+      backdrop.style.cursor = 'pointer';
+    }
+  } else {
+    const pct = `${Math.round(zoom * 100)}%`;
+    img.style.width = pct;
+    img.style.height = pct;
+    img.style.maxWidth = zoom > 1 ? 'none' : '100%';
+    img.style.maxHeight = zoom > 1 ? 'none' : '100%';
+    if (backdrop) {
+      backdrop.style.cursor = zoom > 1 ? 'grab' : 'pointer';
+    }
+  }
+}
+
+function zoomSectionPlate(section, delta) {
+  const st = SECTION_STATE[section];
+  if (!st) return;
+  const next = Math.min(3.0, Math.max(0.5, Math.round(((st.zoom || 1) + delta) * 100) / 100));
+  st.zoom = next;
+  applySectionZoom(section);
+}
+
+function resetSectionZoom(section) {
+  const st = SECTION_STATE[section];
+  if (!st) return;
+  st.zoom = 1;
+  applySectionZoom(section);
+}
+
+function handleCarouselBackdropClick(section) {
+  const st = SECTION_STATE[section];
+  if (st && Number(st.zoom || 1) > 1.01) return;
+  openFullscreenViewer(section);
+}
+
 function selectSectionPlate(section, idx) {
   const list = getSectionPhotos(section);
   if (!list.length) return;
   const st = SECTION_STATE[section];
   st.index = (idx + list.length) % list.length;
   st.progress = 0;
+  st.zoom = 1;
   document.getElementById(`${section}-progress`).style.width = '0%';
   renderSectionCarousel(section);
 }
@@ -319,6 +389,8 @@ function getFilterValues(prefix) {
     role: val('role-filter'),
     appt: val('appointment-filter'),
     tag: val('tag-filter'),
+    year: val('year-filter'),
+    sort: val('sort'),
   };
 }
 
@@ -329,6 +401,7 @@ function photoMatchesFilters(item, f) {
   }
   if (f.cat && item.category !== f.cat) return false;
   if (f.course && item.courseDesignation !== f.course) return false;
+  if (f.year && String(item.year || '') !== String(f.year)) return false;
 
   const entries = getPhotoRollEntries(item);
   if (f.wing) {
@@ -720,7 +793,7 @@ function filterLandingByTag(tagLabel) {
 }
 
 function clearLandingFilters() {
-  ['search-input', 'section-filter', 'category-filter', 'course-filter', 'wing-filter', 'person-filter', 'role-filter', 'appointment-filter', 'tag-filter'].forEach((id) => {
+  ['search-input', 'section-filter', 'category-filter', 'course-filter', 'wing-filter', 'person-filter', 'role-filter', 'appointment-filter', 'tag-filter', 'year-filter', 'sort'].forEach((id) => {
     const el = document.getElementById(`landing-${id}`);
     if (el) el.value = '';
   });
@@ -729,7 +802,7 @@ function clearLandingFilters() {
 }
 
 function clearGalleryFilters() {
-  ['search-input', 'category-filter', 'course-filter', 'wing-filter', 'person-filter', 'role-filter', 'appointment-filter', 'tag-filter'].forEach((id) => {
+  ['search-input', 'category-filter', 'course-filter', 'wing-filter', 'person-filter', 'role-filter', 'appointment-filter', 'tag-filter', 'status-filter', 'year-filter', 'sort'].forEach((id) => {
     const el = document.getElementById(`gallery-${id}`);
     if (el) el.value = '';
   });
@@ -806,12 +879,25 @@ function matchesSearchQuery(item, q) {
 
 function renderPhotoCardHtml(item) {
   const isAuth = Boolean(STATE.authenticated && STATE.currentUser);
+  const isCourse = isCoursePhoto(item);
   const tagHtml = (item.tags || [])
     .map((t) => `<span class="tag-chip">#${escapeHtml(t)}</span>`)
     .join('');
-  const sectionLabel = isCoursePhoto(item) ? 'Course' : 'Event';
+  const sectionLabel = isCourse ? 'Course' : 'Event';
+  const metaHeader = isCourse
+    ? `${escapeHtml(item.accessionId)} • ${sectionLabel} • ${escapeHtml(item.captureDate)}`
+    : [sectionLabel, item.category, item.courseName || item.courseDesignation, [item.captureMonth, item.year].filter(Boolean).join(' ')]
+        .filter(Boolean)
+        .map(escapeHtml)
+        .join(' • ');
+  const st = item.status || 'published';
+  const statusBadge = isAuth && st !== 'published'
+    ? `<span class="card-status-badge status-${escapeHtml(st)}">${escapeHtml(st === 'pending' ? 'Pending Review' : st.charAt(0).toUpperCase() + st.slice(1))}</span>`
+    : '';
   return `
     <article class="archival-card">
+      ${statusBadge}
+      ${item.mediaType === 'video' ? `<span class="video-badge" aria-label="Video"><span class="material-symbols-outlined">play_circle</span>${item.durationSec ? escapeHtml(formatDuration(item.durationSec)) : 'Video'}</span>` : ''}
       <img
         src="${escapeHtml(item.imageUrl)}"
         alt="${escapeHtml(item.title)}"
@@ -822,10 +908,10 @@ function renderPhotoCardHtml(item) {
       />
       <div class="card-body">
         <div class="font-mono" style="font-size:12px;color:var(--secondary);">
-          ${escapeHtml(item.accessionId)} • ${sectionLabel} • ${escapeHtml(item.captureDate)}
+          ${metaHeader}
         </div>
         <h3 class="font-serif" style="font-size:20px;">${escapeHtml(item.title)}</h3>
-        <p style="font-size:13px;color:var(--text-muted);flex:1;">${escapeHtml(item.caption)}</p>
+        ${isCourse ? `<p style="font-size:13px;color:var(--text-muted);flex:1;">${escapeHtml(item.caption)}</p>` : '<div style="flex:1;"></div>'}
         <div style="display:flex;gap:6px;flex-wrap:wrap;">${tagHtml}</div>
         <div style="display:flex;justify-content:space-between;align-items:center;margin-top:8px;gap:8px;flex-wrap:wrap;">
           <button type="button" class="btn-outline" onclick="openPhotoLightbox('${escapeHtml(item.id)}')">
@@ -836,7 +922,7 @@ function renderPhotoCardHtml(item) {
             isAuth
               ? `<div style="display:flex;gap:6px;flex-wrap:wrap;">
                   ${
-                    isFaceRecognitionEnabled()
+                    isCourse && isFaceRecognitionEnabled()
                       ? `<button type="button" class="btn-outline" onclick="openFaceTaggingModal('${escapeJsAttr(item.id)}')">
                           <span class="material-symbols-outlined" style="font-size:16px;">face</span>
                           <span>Recognize Faces</span>
@@ -848,7 +934,7 @@ function renderPhotoCardHtml(item) {
                     <span>Edit Metadata</span>
                   </button>
                 </div>`
-              : `<span class="font-mono" style="font-size:11px;color:var(--text-muted);">${escapeHtml(item.wing)}</span>`
+              : (isCourse && item.wing ? `<span class="font-mono" style="font-size:11px;color:var(--text-muted);">${escapeHtml(item.wing)}</span>` : '')
           }
         </div>
       </div>
@@ -864,24 +950,26 @@ function applyLandingFilters() {
   coursesEl.style.display = f.sec === 'events' ? 'none' : 'flex';
   eventsEl.style.display = f.sec === 'courses' ? 'none' : 'flex';
 
-  const activeFilterCount = [f.q, f.sec, f.cat, f.course, f.wing, f.person, f.role, f.appt, f.tag].filter(Boolean).length;
+  if (typeof populateYearFilter === 'function') populateYearFilter('landing');
+  const activeFilterCount = [f.q, f.sec, f.cat, f.course, f.wing, f.person, f.role, f.appt, f.tag, f.year].filter(Boolean).length;
   const toggleLabel = document.getElementById('landing-filters-toggle-label');
   if (toggleLabel) {
     toggleLabel.textContent = activeFilterCount ? `Filters (${activeFilterCount})` : 'Filters';
   }
 
-  const hasFilter = activeFilterCount > 0;
+  const hasFilter = activeFilterCount > 0 || Boolean(f.sort);
   const panel = document.getElementById('landing-search-results');
   panel.classList.toggle('visible', hasFilter);
   if (!hasFilter) return;
 
-  const filtered = (STATE.photos || []).filter((item) => photoMatchesFilters(item, f));
+  const filtered = sortArchiveList((STATE.photos || []).filter((item) => photoMatchesFilters(item, f)), f.sort);
 
   document.getElementById('landing-results-heading').textContent =
     `Showing ${filtered.length} of ${(STATE.photos || []).length} Photographs`;
   const grid = document.getElementById('landing-results-grid');
+  grid.className = 'search-result-list';
   grid.innerHTML = filtered.length
-    ? filtered.map(renderPhotoCardHtml).join('')
+    ? renderWithGroupHeads(filtered, filtered, f.sort, (p) => renderSearchResultHtml(p, f))
     : '<div class="meta-box" style="grid-column:1/-1;padding:20px;">No photographs matched your current search or filter criteria. Try clearing one of the filters.</div>';
 }
 
@@ -941,15 +1029,22 @@ function openLightboxForSection(section) {
 }
 
 function openPhotoLightbox(photoId) {
-  const p = (STATE.photos || []).find((item) => item.id === photoId);
+  const p = findPhotoById(photoId);
   if (!p) return;
   activeLightboxPhotoId = p.id;
+  const isCourse = isCoursePhoto(p);
   const img = document.getElementById('lightbox-img');
   img.src = p.imageUrl;
   img.alt = p.title;
-  document.getElementById('lightbox-accession').textContent = `${p.accessionId} • ${isCoursePhoto(p) ? 'COURSE PHOTOGRAPH' : 'EVENT PHOTOGRAPH'}`;
+  document.getElementById('lightbox-accession').textContent = isCourse
+    ? `${p.accessionId} • COURSE PHOTOGRAPH`
+    : 'EVENT PHOTOGRAPH';
   document.getElementById('lightbox-title').textContent = p.title;
-  document.getElementById('lightbox-caption').textContent = p.caption || '';
+  const captionEl = document.getElementById('lightbox-caption');
+  if (captionEl) {
+    captionEl.textContent = isCourse ? (p.caption || '') : '';
+    captionEl.style.display = isCourse && p.caption ? '' : 'none';
+  }
   document.getElementById('lightbox-category').textContent = p.category || '';
   document.getElementById('lightbox-wing').textContent = p.wing || '';
   document.getElementById('lightbox-course').textContent = p.courseName || p.courseDesignation || '—';
@@ -957,42 +1052,68 @@ function openPhotoLightbox(photoId) {
   document.getElementById('lightbox-date').textContent = p.captureDate || '—';
   document.getElementById('lightbox-year-month').textContent =
     [p.captureMonth, p.year].filter(Boolean).join(' • ') || '—';
-  document.getElementById('lightbox-checksum').textContent = p.originalChecksum ? `SHA-256: ${p.originalChecksum.slice(0, 16)}…` : '';
+  document.getElementById('lightbox-checksum').textContent =
+    isCourse && p.originalChecksum ? `SHA-256: ${p.originalChecksum.slice(0, 16)}…` : '';
+
+  const wingBox = document.getElementById('lightbox-wing-box');
+  const batchBox = document.getElementById('lightbox-batch-box');
+  const dateBox = document.getElementById('lightbox-date-box');
+  const rollWrap = document.getElementById('lightbox-roll-wrap');
+  const faceBtn = document.getElementById('lightbox-face-btn');
+  if (wingBox) wingBox.style.display = isCourse ? '' : 'none';
+  if (batchBox) batchBox.style.display = isCourse ? '' : 'none';
+  if (dateBox) dateBox.style.display = isCourse ? '' : 'none';
+  if (rollWrap) rollWrap.style.display = isCourse ? '' : 'none';
+  if (faceBtn) faceBtn.style.display = isCourse && STATE.authenticated && isFaceRecognitionEnabled() ? 'inline-flex' : 'none';
 
   const customMetaEl = document.getElementById('lightbox-custom-meta');
-  const customEntries = Object.entries(p.customMetadata || {}).filter(([, v]) => String(v || '').trim());
-  const extraEntries = [];
-  if (p.location && p.location !== 'Mhow, MP') {
-    extraEntries.push(['Location', p.location]);
-  }
   if (customMetaEl) {
-    if (customEntries.length || extraEntries.length) {
-      customMetaEl.style.display = 'grid';
-      const labelMap = { eventType: 'Event Type' };
-      const customHtml = customEntries.map(([k, v]) => {
-        const cfg = (STATE.fieldConfigs || []).find((f) => f.fieldKey === k);
-        const lbl = cfg ? cfg.label : (labelMap[k] || k);
-        return `<div class="meta-box"><span class="meta-label">${escapeHtml(lbl)}</span><div class="meta-value">${escapeHtml(v)}</div></div>`;
-      });
-      const extraHtml = extraEntries.map(([lbl, v]) =>
-        `<div class="meta-box"><span class="meta-label">${escapeHtml(lbl)}</span><div class="meta-value">${escapeHtml(v)}</div></div>`
-      );
-      customMetaEl.innerHTML = [...extraHtml, ...customHtml].join('');
-    } else {
+    if (!isCourse) {
       customMetaEl.style.display = 'none';
       customMetaEl.innerHTML = '';
+    } else {
+      const customEntries = Object.entries(p.customMetadata || {}).filter(([, v]) => String(v || '').trim());
+      const extraEntries = [];
+      if (p.location && p.location !== 'Mhow, MP') {
+        extraEntries.push(['Location', p.location]);
+      }
+      if (customEntries.length || extraEntries.length) {
+        customMetaEl.style.display = 'grid';
+        const customHtml = customEntries.map(([k, v]) => {
+          const cfg = (STATE.fieldConfigs || []).find((f) => f.fieldKey === k);
+          const lbl = cfg ? cfg.label : k;
+          return `<div class="meta-box"><span class="meta-label">${escapeHtml(lbl)}</span><div class="meta-value">${escapeHtml(v)}</div></div>`;
+        });
+        const extraHtml = extraEntries.map(([lbl, v]) =>
+          `<div class="meta-box"><span class="meta-label">${escapeHtml(lbl)}</span><div class="meta-value">${escapeHtml(v)}</div></div>`
+        );
+        customMetaEl.innerHTML = [...extraHtml, ...customHtml].join('');
+      } else {
+        customMetaEl.style.display = 'none';
+        customMetaEl.innerHTML = '';
+      }
     }
   }
 
   document.getElementById('lightbox-tags').innerHTML = (p.tags || [])
     .map((t) => `<span class="tag-chip">#${escapeHtml(t)}</span>`)
     .join('');
-  document.getElementById('lightbox-roll').innerHTML = renderNamedRollHtml(p.namedRoll || {});
+  document.getElementById('lightbox-roll').innerHTML = isCourse ? renderNamedRollHtml(p.namedRoll || {}) : '';
+  const capEl = document.getElementById('lightbox-roll-caption');
+  if (capEl) {
+    const lf = typeof getFilterValues === 'function' ? getFilterValues('landing') : {};
+    capEl.innerHTML = isCourse ? rollCaptionHtml(p.namedRoll || {}, searchTermsFromFilters(lf), { dark: true }) : '';
+    capEl.style.display = capEl.innerHTML ? '' : 'none';
+  }
+  if (typeof updateLightboxNav === 'function') updateLightboxNav(p.id);
+  if (typeof applyLightboxMedia === 'function') applyLightboxMedia(p);
   document.getElementById('photo-lightbox-modal').classList.add('open');
 }
 
 function closePhotoLightbox() {
   document.getElementById('photo-lightbox-modal').classList.remove('open');
+  const vid = document.getElementById('lightbox-video');
+  if (vid) { vid.pause(); vid.removeAttribute('src'); vid.load(); }
 }
 
 function editFromLightbox() {
@@ -1022,6 +1143,7 @@ function openFaceModalFromLightbox() {
 function openFaceModalFromEdit() {
   const pid = document.getElementById('edit-photo-id').value;
   closeEditPhotoModal();
+  if (document.getElementById('edit-photo-modal').classList.contains('open')) return; // kept open to save names
   if (pid) openFaceTaggingModal(pid);
 }
 
@@ -1065,6 +1187,10 @@ function renderRollEditor(prefix) {
   const containerId = prefix === 'up' ? 'up-named-roll-container' : 'edit-named-roll-container';
   const container = document.getElementById(containerId);
   if (!container) return;
+  if (prefix === 'edit') {
+    if (typeof renderRollTable === 'function' && ROLL_VIEW_MODE === 'table') { renderRollTable(prefix); return; }
+    document.getElementById('edit-photo-modal')?.classList.remove('has-roll-table');
+  }
 
   const isCol = prefix === 'up' && namedRollLayout === 'column';
   container.className = isCol ? 'roll-layout-col' : 'roll-layout-row';
@@ -1130,8 +1256,17 @@ function renderRollEditor(prefix) {
           .join('');
 
         return `
-          <div class="name-cell">
+          <div class="name-cell" data-roll-prefix="${prefix}" data-roll-row="${meta.key}" data-roll-idx="${idx}">
             <div class="name-cell-top">
+              <button
+                type="button"
+                class="name-cell-handle"
+                aria-label="Move ${escapeHtml(cell.name || `person ${idx + 1}`)} (drag, or use arrow keys)"
+                title="Drag to reorder • ← → within the row • ↑ ↓ to another row"
+                onpointerdown="startRollDrag(event, '${prefix}', '${meta.key}', ${idx})"
+                onkeydown="rollHandleKey(event, '${prefix}', '${meta.key}', ${idx})"
+              ><span class="material-symbols-outlined" aria-hidden="true">drag_indicator</span></button>
+              <span class="name-cell-pos" aria-hidden="true">#${idx + 1}</span>
               <input
                 type="text"
                 class="input-control"
@@ -1146,6 +1281,14 @@ function renderRollEditor(prefix) {
                 title="Remove person cell"
                 onclick="removeRollCell('${prefix}', '${meta.key}', ${idx})"
               >×</button>
+            </div>
+            <div class="name-cell-move">
+              <button type="button" class="name-cell-shift" ${idx === 0 ? 'disabled' : ''}
+                aria-label="Move ${escapeHtml(cell.name || `person ${idx + 1}`)} left" title="Move left"
+                onclick="shiftRollCell('${prefix}', '${meta.key}', ${idx}, -1)">‹</button>
+              <button type="button" class="name-cell-shift" ${idx === list.length - 1 ? 'disabled' : ''}
+                aria-label="Move ${escapeHtml(cell.name || `person ${idx + 1}`)} right" title="Move right"
+                onclick="shiftRollCell('${prefix}', '${meta.key}', ${idx}, 1)">›</button>
             </div>
             <div class="name-cell-meta-grid">
               ${
@@ -1209,7 +1352,7 @@ function renderRollEditor(prefix) {
     });
 
     return `
-      <div class="roll-group-card">
+      <div class="roll-group-card" data-roll-drop="${prefix}|${meta.key}">
         <div class="roll-group-header" style="gap:8px;flex-wrap:wrap;">
           <span class="meta-label" style="margin:0;">${label} (${namedCount} named)</span>
           <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
@@ -1245,7 +1388,7 @@ function renderRollEditor(prefix) {
           </div>
         </div>
         <div class="${cellsClass}">
-          ${cellsHtml || '<span style="font-size:12px;color:var(--text-muted);">No cells yet — click + Add Name Cell</span>'}
+          ${cellsHtml || '<span class="roll-empty-hint">No cells yet — click + Add Name Cell, or drag a name here</span>'}
         </div>
       </div>
     `;
@@ -1393,8 +1536,26 @@ function isCourseCategoryName(name) {
 let BULK_QUEUE = [];
 
 function chooseUploadMode(mode, openPicker = false) {
-  const validModes = new Set(['course', 'event', 'bulk', 'doc', 'doc_bulk']);
+  const validModes = new Set(['course_pack', 'course', 'event', 'bulk', 'doc', 'doc_bulk']);
   selectedUploadMode = validModes.has(mode) ? mode : 'course';
+  const packEl = document.getElementById('up-course-pack');
+  const packBtn = document.getElementById('up-btn-course-pack');
+  if (packBtn) packBtn.classList.toggle('active', selectedUploadMode === 'course_pack');
+  if (packEl) packEl.style.display = selectedUploadMode === 'course_pack' ? '' : 'none';
+  if (selectedUploadMode === 'course_pack') {
+    ['course', 'event', 'bulk', 'doc', 'doc-bulk'].forEach((k) => document.getElementById(`up-btn-${k}`)?.classList.remove('active'));
+    const heading = document.getElementById('up-heading');
+    if (heading) heading.textContent = 'Upload by Course';
+    const photoForm = document.getElementById('upload-photo-form');
+    const docsStage = document.getElementById('up-docs-stage');
+    const analyzeBtn = document.getElementById('up-analyze-btn');
+    if (photoForm) photoForm.style.display = 'none';
+    if (docsStage) docsStage.style.display = 'none';
+    if (analyzeBtn) analyzeBtn.style.display = 'none';
+    if (typeof toggleDocUploadCard === 'function') toggleDocUploadCard('none');
+    if (typeof cpackInit === 'function') cpackInit();
+    return;
+  }
   const isPhotoBulk = selectedUploadMode === 'bulk';
   const isDocMode = selectedUploadMode === 'doc' || selectedUploadMode === 'doc_bulk';
 
@@ -1559,7 +1720,7 @@ async function handleBulkFilesSelected(e) {
         accessionId: '',
         title: cleanBase || `Photo ${BULK_QUEUE.length + 1}`,
         category: defaultCat,
-        wing: 'Signal Wing',
+        wing: getDefaultWing(),
         courseName: '',
         batchNumber: '',
         captureDate: '',
@@ -1573,7 +1734,8 @@ async function handleBulkFilesSelected(e) {
     } catch (_) {}
   }
   renderBulkQueue();
-  await scanAllBulkItems();
+  if (bulkBackgroundOcrEnabled()) await uploadAllForBackgroundOcr();
+  else await processBulkQueue({ rescan: true });
 }
 
 function onBulkDefaultTypeChange() {
@@ -1621,7 +1783,7 @@ function removeBulkItem(idx) {
 }
 
 function clearBulkQueue() {
-  const unsaved = BULK_QUEUE.filter((x) => x.status !== 'saved');
+  const unsaved = BULK_QUEUE.filter((x) => x.status !== 'saved' && x.status !== 'queued-ocr');
   if (unsaved.length && unsaved.length !== BULK_QUEUE.length) {
     BULK_QUEUE = unsaved;
   } else {
@@ -1632,137 +1794,197 @@ function clearBulkQueue() {
   renderBulkQueue();
 }
 
-async function scanAllBulkItems() {
-  const scanBtn = document.getElementById('bulk-scan-btn');
-  const saveBtn = document.getElementById('bulk-save-btn');
-  if (scanBtn) scanBtn.disabled = true;
-  if (saveBtn) saveBtn.disabled = true;
-  const defaultType = (document.getElementById('bulk-default-type') || {}).value || 'course';
+let BULK_RUNNING = false;
+let BULK_RUN_ID = 0;
 
-  for (let i = 0; i < BULK_QUEUE.length; i += 1) {
-    const item = BULK_QUEUE[i];
-    if (item.status === 'saved' || item.status === 'ready') continue;
-    item.status = 'scanning';
-    item.statusText = 'Scanning OCR...';
-    renderBulkQueue();
-    try {
-      const res = await fetch('/api/v1/photos/analyze', {
-        method: 'POST',
-        headers: authHeaders(),
-        body: JSON.stringify({ imageUrl: item.dataUrl, filename: item.filename }),
-      });
-      const data = await res.json();
-      if (res.ok && data.fields) {
-        const f = data.fields;
-        item.accessionId = f.accessionId || item.accessionId;
-        item.title = f.title || item.title;
-        if (f.category) {
-          const wantEvent = defaultType === 'event';
-          if ((wantEvent && !isCourseCategoryName(f.category)) || (!wantEvent && isCourseCategoryName(f.category))) {
-            item.category = f.category;
-          }
-        }
-        item.wing = f.wing || item.wing;
-        if (defaultType !== 'event') {
-          item.courseName = f.courseName || '';
-          item.batchNumber = f.batchNumber || '';
-        }
-        if (f.captureDate) item.captureDate = f.captureDate;
-        if (f.year) item.year = Number(f.year) || item.year;
-        if (f.captureMonth) item.captureMonth = f.captureMonth;
-        else if (item.captureDate) {
-          const mIdx = Number((item.captureDate.split('-')[1] || '0'));
-          if (mIdx >= 1 && mIdx <= 12) item.captureMonth = MONTH_NAMES[mIdx];
-        }
-        if (f.caption) item.caption = f.caption;
-        if (f.tags) item.tags = f.tags;
-        if (f.namedRoll) item.namedRoll = f.namedRoll;
-        item.status = 'ready';
-        item.statusText = 'Ready';
-      } else {
-        item.status = 'error';
-        item.statusText = (data && (data.message || data.error)) || 'OCR failed';
-      }
-    } catch (_) {
-      item.status = 'error';
-      item.statusText = 'OCR failed';
-    }
-    renderBulkQueue();
-  }
-
-  if (scanBtn) scanBtn.disabled = false;
-  if (saveBtn) saveBtn.disabled = false;
+function bulkReservedAccessionIds(except) {
+  // IDs claimed by other unsaved rows of the queue, so the server never suggests them twice.
+  return BULK_QUEUE.filter((x) => x !== except && x.status !== 'saved' && x.status !== 'queued-ocr' && x.accessionId).map((x) => String(x.accessionId));
 }
 
-async function saveAllBulkItems() {
+function setBulkButtonsBusy(busy) {
   const scanBtn = document.getElementById('bulk-scan-btn');
   const saveBtn = document.getElementById('bulk-save-btn');
-  if (scanBtn) scanBtn.disabled = true;
-  if (saveBtn) saveBtn.disabled = true;
-  const defaultType = (document.getElementById('bulk-default-type') || {}).value || 'course';
-  let lastBootstrap = null;
-  let savedNow = 0;
+  if (scanBtn) scanBtn.disabled = busy;
+  if (saveBtn) saveBtn.disabled = busy;
+}
 
-  for (let i = 0; i < BULK_QUEUE.length; i += 1) {
-    const item = BULK_QUEUE[i];
-    if (item.status === 'saved') continue;
-    item.status = 'saving';
-    item.statusText = 'Saving...';
-    renderBulkQueue();
-    const courseName = String(item.courseName || '').trim();
-    const batchNumber = defaultType === 'event' ? '' : String(item.batchNumber || '').trim();
-    const payload = {
-      accessionId: String(item.accessionId || '').trim(),
-      title: String(item.title || item.filename || 'Uploaded Photograph').trim(),
-      category: item.category || (defaultType === 'event' ? 'Ceremonial Parade' : 'Course Portrait'),
-      wing: item.wing || 'Signal Wing',
-      courseName,
-      batchNumber,
-      courseDesignation: [courseName, batchNumber].filter(Boolean).join(' '),
-      captureDate: String(item.captureDate || '').trim(),
-      year: Number(item.year) || new Date().getFullYear(),
-      captureMonth: String(item.captureMonth || '').trim(),
-      imageUrl: item.dataUrl,
-      caption: String(item.caption || '').trim(),
-      tags: item.tags || '',
-      namedRoll: item.namedRoll || { sitting: [], standing1: [], standing2: [] },
-    };
+// OCR one queue row. Returns true when fields were filled.
+async function scanBulkItem(item, defaultType) {
+  item.status = 'scanning';
+  item.statusText = 'Scanning OCR...';
+  renderBulkQueue();
+  try {
+    const res = await fetchWithServerRetry('/api/v1/photos/analyze', {
+      method: 'POST',
+      headers: authHeaders(),
+      body: JSON.stringify({ imageUrl: item.dataUrl, filename: item.filename, reservedAccessionIds: bulkReservedAccessionIds(item) }),
+    }, (msg) => { item.statusText = msg; renderBulkQueue(); });
+    const data = await res.json().catch(() => ({}));
+    if (!(res.ok && data.fields)) {
+      item.status = 'error';
+      item.statusText = `Skipped — OCR failed: ${(data && (data.message || data.error)) || `HTTP ${res.status}`}`;
+      return false;
+    }
+    const f = data.fields;
+    item.accessionId = f.accessionId || item.accessionId;
+    item.title = f.title || item.title;
+    if (f.category) {
+      const wantEvent = defaultType === 'event';
+      if ((wantEvent && !isCourseCategoryName(f.category)) || (!wantEvent && isCourseCategoryName(f.category))) {
+        item.category = f.category;
+      }
+    }
+    if (defaultType !== 'event') {
+      item.wing = f.wing || item.wing;
+      item.courseName = f.courseName || '';
+      item.batchNumber = f.batchNumber || '';
+      if (f.captureDate) item.captureDate = f.captureDate;
+      if (f.caption) item.caption = f.caption;
+      if (f.namedRoll) item.namedRoll = f.namedRoll;
+      if (f.tags) item.tags = f.tags;
+    } else {
+      item.wing = '';
+      item.batchNumber = '';
+      item.captureDate = '';
+      item.caption = '';
+      item.namedRoll = { sitting: [], standing1: [], standing2: [] };
+      item.courseName = f.courseName || '';
+      if (f.tags) {
+        const skip = new Set([f.wing, f.category].filter(Boolean).map((x) => x.toLowerCase()));
+        item.tags = parseTagListCsv(f.tags).filter((t) => !skip.has(t.toLowerCase())).join(', ');
+      }
+    }
+    if (f.year) item.year = Number(f.year) || item.year;
+    if (f.captureMonth) item.captureMonth = f.captureMonth;
+    else if (f.captureDate) {
+      const mIdx = Number((f.captureDate.split('-')[1] || '0'));
+      if (mIdx >= 1 && mIdx <= 12) item.captureMonth = MONTH_NAMES[mIdx];
+    }
+    item.scanned = true;
+    item.status = 'ready';
+    item.statusText = 'OCR done — auto-saving...';
+    return true;
+  } catch (err) {
+    item.status = 'error';
+    item.statusText = `Skipped — OCR failed: ${(err && err.message) || 'network error'}`;
+    return false;
+  }
+}
+
+function bulkPayloadFor(item, defaultType) {
+  const isBulkEvent = defaultType === 'event';
+  const courseName = String(item.courseName || '').trim();
+  const batchNumber = isBulkEvent ? '' : String(item.batchNumber || '').trim();
+  return {
+    accessionId: isBulkEvent ? '' : String(item.accessionId || '').trim(),
+    title: String(item.title || item.filename || 'Uploaded Photograph').trim(),
+    category: item.category || (isBulkEvent ? 'Ceremonial Parade' : 'Course Portrait'),
+    wing: isBulkEvent ? '' : (item.wing || getDefaultWing()),
+    courseName,
+    batchNumber,
+    courseDesignation: [courseName, batchNumber].filter(Boolean).join(' '),
+    location: isBulkEvent ? '' : 'Mhow, MP',
+    captureDate: isBulkEvent ? '' : String(item.captureDate || '').trim(),
+    year: Number(item.year) || new Date().getFullYear(),
+    captureMonth: String(item.captureMonth || '').trim(),
+    imageUrl: item.dataUrl,
+    caption: isBulkEvent ? '' : String(item.caption || '').trim(),
+    tags: item.tags || '',
+    namedRoll: isBulkEvent ? { sitting: [], standing1: [], standing2: [] } : (item.namedRoll || { sitting: [], standing1: [], standing2: [] }),
+    customMetadata: {},
+    status: (STATE.settings || {}).bulkUploadStatus || 'draft',
+  };
+}
+
+// Save one queue row. The server auto-increments a duplicate accession ID; if it still answers
+// ACCESSION_EXISTS (older server / race) we retry with the next suffix. Returns the response data or null.
+async function saveBulkItem(item, defaultType) {
+  item.status = 'saving';
+  item.statusText = 'Saving...';
+  renderBulkQueue();
+  const payload = bulkPayloadFor(item, defaultType);
+  const requested = payload.accessionId;
+  for (let attempt = 0; attempt < 4; attempt += 1) {
     try {
-      const res = await fetch('/api/v1/photos', {
-        method: 'POST',
-        headers: authHeaders(),
-        body: JSON.stringify(payload),
-      });
-      const data = await res.json();
+      const res = await fetchWithServerRetry('/api/v1/photos', { method: 'POST', headers: authHeaders(), body: JSON.stringify(payload) },
+        (msg) => { item.statusText = msg; renderBulkQueue(); });
+      const data = await res.json().catch(() => ({}));
       if (res.ok && data.photo) {
         item.status = 'saved';
         item.savedFilename = data.photo.imageFilename || data.photo.imageUrl || '';
         item.accessionId = data.photo.accessionId || item.accessionId;
-        item.statusText = item.savedFilename ? `Saved: ${item.savedFilename}` : 'Saved';
-        lastBootstrap = data.bootstrap || lastBootstrap;
-        savedNow += 1;
-      } else {
-        item.status = 'error';
-        item.statusText = (data && (data.message || data.error)) || 'Save failed';
+        const bumped = requested && item.accessionId && item.accessionId.toUpperCase() !== requested.toUpperCase();
+        item.statusText = `${item.savedFilename ? `Saved: ${item.savedFilename}` : 'Saved'}${bumped ? ` (ID ${requested} was taken → ${item.accessionId})` : ''}`;
+        return data;
       }
-    } catch (_) {
+      if (data && data.error === 'ACCESSION_EXISTS' && payload.accessionId) {
+        const base = requested.replace(/-\d+$/, '');
+        payload.accessionId = `${base}-${attempt + 2}`;
+        continue;
+      }
       item.status = 'error';
-      item.statusText = 'Save failed';
+      item.statusText = `Skipped — save failed: ${(data && (data.message || data.error)) || `HTTP ${res.status}`}`;
+      return null;
+    } catch (err) {
+      item.status = 'error';
+      item.statusText = `Skipped — save failed: ${(err && err.message) || 'network error'}`;
+      return null;
     }
-    renderBulkQueue();
   }
+  item.status = 'error';
+  item.statusText = 'Skipped — could not get a free accession ID';
+  return null;
+}
 
-  if (scanBtn) scanBtn.disabled = false;
-  if (saveBtn) saveBtn.disabled = false;
-  if (lastBootstrap) {
-    applyBootstrap(lastBootstrap);
+// Main pipeline: each photo is scanned and immediately saved before the next one starts.
+// Any failure marks that photo "Skipped" (with the reason) and the queue moves on.
+async function processBulkQueue({ rescan = true } = {}) {
+  if (BULK_RUNNING) { renderBulkQueue(); return; } // new files are picked up by the running loop
+  BULK_RUNNING = true;
+  const runId = ++BULK_RUN_ID;
+  setBulkButtonsBusy(true);
+  const defaultType = (document.getElementById('bulk-default-type') || {}).value || 'course';
+  let lastBootstrap = null;
+  let savedNow = 0;
+  let skipped = 0;
+  try {
+    for (;;) {
+      const item = BULK_QUEUE.find((x) => x.status !== 'saved' && x.status !== 'queued-ocr' && x.lastRun !== runId);
+      if (!item) break;
+      item.lastRun = runId;
+      const needsScan = rescan ? !item.scanned : false;
+      if (needsScan) {
+        const ok = await scanBulkItem(item, defaultType);
+        if (!ok) { skipped += 1; renderBulkQueue(); continue; }
+        if (!BULK_QUEUE.includes(item)) continue; // removed while scanning
+      }
+      const data = await saveBulkItem(item, defaultType);
+      if (data) { savedNow += 1; lastBootstrap = data.bootstrap || lastBootstrap; } else { skipped += 1; }
+      renderBulkQueue();
+    }
+  } finally {
+    BULK_RUNNING = false;
+    setBulkButtonsBusy(false);
   }
+  if (lastBootstrap) applyBootstrap(lastBootstrap);
+  renderBulkQueue();
   const statusEl = document.getElementById('bulk-status-text');
-  if (statusEl && savedNow > 0) {
-    statusEl.style.color = 'var(--success)';
-    statusEl.textContent = `Saved ${savedNow} photograph${savedNow === 1 ? '' : 's'} with tag & month filenames.`;
+  if (statusEl && (savedNow || skipped)) {
+    const bulkStatus = (STATE.settings || {}).bulkUploadStatus || 'draft';
+    statusEl.style.color = skipped ? 'var(--danger)' : 'var(--success)';
+    statusEl.textContent = `Saved ${savedNow} photograph${savedNow === 1 ? '' : 's'}`
+      + (savedNow ? ` as ${bulkStatus === 'pending' ? 'Pending Review' : bulkStatus}` : '')
+      + (skipped ? ` • ${skipped} skipped (see red notes — fix and press Save Remaining)` : '')
+      + (savedNow && bulkStatus !== 'published' ? ' — verify and publish them from Manage.' : '.');
   }
 }
+
+// "Scan & Save All": OCR + save every unsaved photo one by one.
+function scanAllBulkItems() { return processBulkQueue({ rescan: true }); }
+
+// "Save Remaining": save unsaved rows as currently edited (no new OCR) — use after fixing skipped rows.
+function saveAllBulkItems() { return processBulkQueue({ rescan: false }); }
 
 function renderBulkQueue() {
   const container = document.getElementById('bulk-queue-list');
@@ -1770,12 +1992,13 @@ function renderBulkQueue() {
   if (!container) return;
 
   const total = BULK_QUEUE.length;
-  const savedCount = BULK_QUEUE.filter((x) => x.status === 'saved').length;
+  const savedCount = BULK_QUEUE.filter((x) => x.status === 'saved' || x.status === 'queued-ocr').length;
   if (statusEl) {
     statusEl.style.color = savedCount && savedCount === total ? 'var(--success)' : 'var(--secondary)';
+    const skippedCount = BULK_QUEUE.filter((x) => x.status === 'error').length;
     statusEl.textContent = total
-      ? `${total} selected • ${savedCount} saved`
-      : 'Select multiple photographs to scan and save.';
+      ? `${BULK_RUNNING ? 'Auto-saving each photo as soon as its OCR finishes — ' : ''}${total} selected • ${savedCount} saved${skippedCount ? ` • ${skippedCount} skipped` : ''}`
+      : 'Select photographs — each one is OCR-scanned and saved automatically, one after another (no need to press Save).';
   }
 
   if (!total) {
@@ -1783,17 +2006,19 @@ function renderBulkQueue() {
     return;
   }
 
-  const cats = STATE.categories || [];
+  const defaultType = (document.getElementById('bulk-default-type') || {}).value || 'course';
+  const isBulkEvent = defaultType === 'event';
+  const cats = (STATE.categories || []).filter((c) => isBulkEvent ? !isCourseCategoryName(c.name) : true);
   const wings = getGroupOptions('wing').map((t) => t.canonicalLabel);
 
   container.innerHTML = BULK_QUEUE.map((item, idx) => {
-    const isSaved = item.status === 'saved';
+    const isSaved = item.status === 'saved' || item.status === 'queued-ocr';
     const disabledAttr = isSaved ? 'disabled' : '';
     const badgeColor =
       item.status === 'saved'
         ? 'var(--success)'
         : (item.status === 'error' ? 'var(--danger)' : 'var(--secondary)');
-    const catOpts = cats
+    const catOpts = (cats.length ? cats : (STATE.categories || []))
       .map((c) => `<option value="${escapeHtml(c.name)}" ${c.name === item.category ? 'selected' : ''}>${escapeHtml(c.name)}</option>`)
       .join('');
     const wingOpts = wings
@@ -1816,34 +2041,34 @@ function renderBulkQueue() {
           ${!isSaved ? `<button type="button" class="btn-danger" onclick="removeBulkItem(${idx})">Remove</button>` : ''}
         </div>
         <div class="bulk-fields-grid">
-          <div>
+          ${!isBulkEvent ? `<div>
             <label class="meta-label">Accession ID</label>
             <input class="input-control" ${disabledAttr} value="${escapeHtml(item.accessionId)}" oninput="updateBulkItemField(${idx}, 'accessionId', this.value)" />
-          </div>
+          </div>` : ''}
           <div>
-            <label class="meta-label">Title</label>
+            <label class="meta-label">${isBulkEvent ? 'Event Name' : 'Title'}</label>
             <input class="input-control" ${disabledAttr} value="${escapeHtml(item.title)}" oninput="updateBulkItemField(${idx}, 'title', this.value)" />
           </div>
           <div>
             <label class="meta-label">Category</label>
             <select class="select-control" ${disabledAttr} onchange="updateBulkItemField(${idx}, 'category', this.value)">${catOpts}</select>
           </div>
-          <div>
+          ${!isBulkEvent ? `<div>
             <label class="meta-label">Wing</label>
             <select class="select-control" ${disabledAttr} onchange="updateBulkItemField(${idx}, 'wing', this.value)">${wingOpts}</select>
-          </div>
+          </div>` : ''}
           <div>
-            <label class="meta-label">Course</label>
+            <label class="meta-label">${isBulkEvent ? 'Course Name' : 'Course'}</label>
             <input class="input-control" ${disabledAttr} value="${escapeHtml(item.courseName)}" oninput="updateBulkItemField(${idx}, 'courseName', this.value)" />
           </div>
-          <div>
+          ${!isBulkEvent ? `<div>
             <label class="meta-label">Batch</label>
             <input class="input-control" ${disabledAttr} value="${escapeHtml(item.batchNumber)}" oninput="updateBulkItemField(${idx}, 'batchNumber', this.value)" />
           </div>
           <div>
             <label class="meta-label">Date</label>
             <input type="date" class="input-control" ${disabledAttr} value="${escapeHtml(item.captureDate)}" onchange="updateBulkItemField(${idx}, 'captureDate', this.value)" />
-          </div>
+          </div>` : ''}
           <div>
             <label class="meta-label">Year</label>
             <input id="bulk-year-${idx}" type="number" class="input-control" ${disabledAttr} value="${escapeHtml(item.year)}" oninput="updateBulkItemField(${idx}, 'year', this.value)" />
@@ -1856,10 +2081,10 @@ function renderBulkQueue() {
             <label class="meta-label">Tags (comma-separated)</label>
             <input class="input-control" ${disabledAttr} value="${escapeHtml(item.tags)}" oninput="updateBulkItemField(${idx}, 'tags', this.value)" />
           </div>
-          <div style="grid-column:1 / -1;">
+          ${!isBulkEvent ? `<div style="grid-column:1 / -1;">
             <label class="meta-label">Caption</label>
             <input class="input-control" ${disabledAttr} value="${escapeHtml(item.caption)}" oninput="updateBulkItemField(${idx}, 'caption', this.value)" />
-          </div>
+          </div>` : ''}
         </div>
       </div>
     `;
@@ -1893,12 +2118,24 @@ function handleLocalImageFile(e) {
     updateUploadPreview();
     return;
   }
+  const sizeErr = typeof checkUploadSize === 'function' ? checkUploadSize(file) : '';
+  if (sizeErr) {
+    const fb = document.getElementById('upload-feedback');
+    if (fb) {
+      fb.style.color = 'var(--danger)';
+      fb.textContent = sizeErr;
+    }
+    e.target.value = '';
+    return;
+  }
   uploadedFileName = file.name || 'uploaded_photo.jpg';
   const reader = new FileReader();
   reader.onload = () => {
     uploadedDataUrl = reader.result;
     updateUploadPreview();
-    analyzeUploadedPhoto();
+    if ((STATE.settings || {}).autoOcrOnUpload !== false) {
+      analyzeUploadedPhoto();
+    }
   };
   reader.readAsDataURL(file);
 }
@@ -1952,11 +2189,12 @@ async function analyzeUploadedPhoto() {
     }
 
     ocrPreview.value = data.ocrText || '(No text detected)';
+    renderContextCorrection('up-ocr-preview', data);
     const f = data.fields || {};
-    if (f.accessionId) document.getElementById('up-accession').value = f.accessionId;
+    const wantEvent = selectedUploadMode === 'event';
+    if (!wantEvent && f.accessionId) document.getElementById('up-accession').value = f.accessionId;
     if (f.title) document.getElementById('up-title').value = f.title;
     if (f.category) {
-      const wantEvent = selectedUploadMode === 'event';
       const catIsCourse = isCourseCategoryName(f.category);
       if (wantEvent && !catIsCourse) {
         document.getElementById('up-category').value = f.category;
@@ -1964,7 +2202,7 @@ async function analyzeUploadedPhoto() {
         document.getElementById('up-category').value = f.category;
       }
     }
-    if (f.wing) {
+    if (!wantEvent && f.wing) {
       const wEl = document.getElementById('up-wing');
       if (![...wEl.options].some((o) => o.value === f.wing)) {
         const opt = new Option(f.wing, f.wing, true, true);
@@ -1973,29 +2211,55 @@ async function analyzeUploadedPhoto() {
       wEl.value = f.wing;
     }
     document.getElementById('up-course-name').value = f.courseName || '';
-    if (selectedUploadMode === 'event') {
+    if (wantEvent) {
       document.getElementById('up-batch').value = '';
+      document.getElementById('up-date').value = '';
+      document.getElementById('up-caption').value = '';
     } else {
       document.getElementById('up-batch').value = f.batchNumber || '';
+      if (f.captureDate) document.getElementById('up-date').value = f.captureDate;
+      if (f.caption) document.getElementById('up-caption').value = f.caption;
     }
-    if (f.captureDate) document.getElementById('up-date').value = f.captureDate;
     if (f.year) document.getElementById('up-year').value = f.year;
     document.getElementById('up-month').value = f.captureMonth || '';
     if (f.captureDate && (!f.year || !f.captureMonth)) {
-      syncYearMonthFromDate('up');
+      const parts = String(f.captureDate).split('-');
+      if (parts.length === 3) {
+        if (!f.year && parts[0]) document.getElementById('up-year').value = Number(parts[0]);
+        if (!f.captureMonth) {
+          const mIdx = Number(parts[1]);
+          if (mIdx >= 1 && mIdx <= 12) document.getElementById('up-month').value = MONTH_NAMES[mIdx];
+        }
+      }
     }
-    if (f.caption) document.getElementById('up-caption').value = f.caption;
-    if (f.tags) document.getElementById('up-tags').value = f.tags;
+    if (f.tags) {
+      if (wantEvent) {
+        const skip = new Set([f.wing, f.category].filter(Boolean).map((x) => x.toLowerCase()));
+        document.getElementById('up-tags').value = parseTagListCsv(f.tags).filter((t) => !skip.has(t.toLowerCase())).join(', ');
+      } else {
+        document.getElementById('up-tags').value = f.tags;
+      }
+    } else if (wantEvent) {
+      document.getElementById('up-tags').value = '';
+    }
     renderTagBuilder('up');
-    renderCustomFields('up', f.customMetadata || {});
+    renderCustomFields('up', wantEvent ? {} : (f.customMetadata || {}));
 
-    const nr = f.namedRoll || {};
-    ROLL_EDITORS.up.sitting = normalizeEntryList(nr.sitting, 'Student');
-    ROLL_EDITORS.up.standing1 = normalizeEntryList(nr.standing1, 'Student');
-    ROLL_EDITORS.up.standing2 = normalizeEntryList(nr.standing2, 'Student');
-    if (!ROLL_EDITORS.up.sitting.length) ROLL_EDITORS.up.sitting = [emptyRollCell('Student')];
-    if (!ROLL_EDITORS.up.standing1.length) ROLL_EDITORS.up.standing1 = [emptyRollCell('Student')];
-    if (!ROLL_EDITORS.up.standing2.length) ROLL_EDITORS.up.standing2 = [emptyRollCell('Student')];
+    if (wantEvent) {
+      ROLL_EDITORS.up = {
+        sitting: [emptyRollCell('Student')],
+        standing1: [emptyRollCell('Student')],
+        standing2: [emptyRollCell('Student')],
+      };
+    } else {
+      const nr = f.namedRoll || {};
+      ROLL_EDITORS.up.sitting = normalizeEntryList(nr.sitting, 'Student');
+      ROLL_EDITORS.up.standing1 = normalizeEntryList(nr.standing1, 'Student');
+      ROLL_EDITORS.up.standing2 = normalizeEntryList(nr.standing2, 'Student');
+      if (!ROLL_EDITORS.up.sitting.length) ROLL_EDITORS.up.sitting = [emptyRollCell('Student')];
+      if (!ROLL_EDITORS.up.standing1.length) ROLL_EDITORS.up.standing1 = [emptyRollCell('Student')];
+      if (!ROLL_EDITORS.up.standing2.length) ROLL_EDITORS.up.standing2 = [emptyRollCell('Student')];
+    }
     renderRollEditor('up');
 
     statusEl.style.color = 'var(--success)';
@@ -2013,6 +2277,7 @@ function resetUploadFormClean() {
   uploadedFileName = '';
   document.getElementById('upload-photo-form').reset();
   document.getElementById('up-ocr-preview').value = '';
+  renderContextCorrection('up-ocr-preview', null);
   document.getElementById('up-ocr-status').style.color = 'var(--secondary)';
   document.getElementById('up-ocr-status').textContent = 'Select an image to extract details.';
   ROLL_EDITORS.up = {
@@ -2061,11 +2326,12 @@ function renderTagBuilder(prefix) {
     .join('');
 
   if (suggEl) {
-    const baseSuggestions =
-      selectedUploadMode === 'event' && prefix === 'up'
-        ? ['Exercise', 'Social', 'Ceremonial Parade', 'Seminar', 'Sports', 'Mess Function', 'Training Demo']
-        : ['Signal Wing', 'Course Portrait', 'Convocation', 'Faculty'];
-    const pool = [...new Set([...baseSuggestions, ...(STATE.tags || []).map((t) => t.canonicalLabel).filter(Boolean)])];
+    const isEditEvent = prefix === 'edit' && !isCourseCategoryName(document.getElementById('edit-category')?.value || '');
+    const isUpEvent = prefix === 'up' && selectedUploadMode === 'event';
+    const isEventTagMode = isUpEvent || isEditEvent;
+    const pool = isEventTagMode
+      ? [...new Set((STATE.tags || []).filter((t) => (t.groupKey || t.namespace) === 'subject').map((t) => t.canonicalLabel).filter(Boolean))]
+      : [...new Set(['Signal Wing', 'Course Portrait', 'Convocation', 'Faculty', ...(STATE.tags || []).map((t) => t.canonicalLabel).filter(Boolean)])];
     const remaining = pool.filter((t) => !activeLower.has(t.toLowerCase())).slice(0, 12);
     suggEl.innerHTML = remaining.length
       ? `<span class="font-mono" style="font-size:10px;color:var(--text-muted);">Quick add:</span>` +
@@ -2144,35 +2410,32 @@ async function submitPhotoUpload(e) {
   fb.textContent = 'Saving...';
 
   const isEvent = selectedUploadMode === 'event';
-  const courseName = document.getElementById('up-course-name').value.trim();
-  const batchNumber = isEvent ? '' : document.getElementById('up-batch').value.trim();
-  const eventTypeEl = document.getElementById('up-event-type');
-  const eventType = isEvent && eventTypeEl && eventTypeEl.value !== '__OTHER__' ? eventTypeEl.value.trim() : '';
-  const locationEl = document.getElementById('up-location');
-  const locationVal = isEvent && locationEl ? (locationEl.value.trim() || 'Mhow, MP') : 'Mhow, MP';
+  const ct = currentUploadContentType();
+  const active = (key) => isCoreFieldActive(key, ct);
+  const courseName = active('courseName') ? document.getElementById('up-course-name').value.trim() : '';
+  const batchNumber = active('batchNumber') ? document.getElementById('up-batch').value.trim() : '';
   const customMeta = collectCustomFields('up');
-  if (eventType) customMeta.eventType = eventType;
-  const tagList = parseTagListCsv(document.getElementById('up-tags').value);
-  if (eventType && !tagList.some((t) => t.toLowerCase() === eventType.toLowerCase())) {
-    tagList.push(eventType);
-  }
+  const tagList = active('tags') ? parseTagListCsv(document.getElementById('up-tags').value) : [];
+  const defaultLocation = (STATE.settings || {}).defaultLocation || '';
 
   const payload = {
-    accessionId: document.getElementById('up-accession').value.trim(),
+    accessionId: active('accessionId') ? document.getElementById('up-accession').value.trim() : '',
     title: document.getElementById('up-title').value.trim(),
     category: document.getElementById('up-category').value,
-    wing: document.getElementById('up-wing').value,
+    categories: typeof getChecklistCategories === 'function' ? getChecklistCategories('up-cat-checklist') : [],
+    status: document.getElementById('up-status')?.value || (STATE.settings || {}).defaultPostStatus || 'published',
+    wing: active('wing') ? document.getElementById('up-wing').value : '',
     courseName,
     batchNumber,
     courseDesignation: [courseName, batchNumber].filter(Boolean).join(' '),
-    location: locationVal,
-    captureDate: document.getElementById('up-date').value.trim(),
-    year: Number(document.getElementById('up-year').value) || new Date().getFullYear(),
-    captureMonth: document.getElementById('up-month').value,
+    location: isEvent ? '' : defaultLocation,
+    captureDate: active('captureDate') ? document.getElementById('up-date').value.trim() : '',
+    year: Number(document.getElementById('up-year').value) || Number((STATE.settings || {}).defaultYear) || new Date().getFullYear(),
+    captureMonth: active('captureMonth') ? document.getElementById('up-month').value : '',
     imageUrl: uploadedDataUrl,
-    caption: document.getElementById('up-caption').value.trim(),
+    caption: active('caption') ? document.getElementById('up-caption').value.trim() : '',
     tags: tagList.join(', '),
-    namedRoll: getCleanRollPayload('up'),
+    namedRoll: personFieldsApply(ct) ? getCleanRollPayload('up') : { sitting: [], standing1: [], standing2: [] },
     customMetadata: customMeta,
   };
 
@@ -2188,16 +2451,48 @@ async function submitPhotoUpload(e) {
     return;
   }
   resetUploadFormClean();
+  if (typeof resetChecklist === 'function') resetChecklist('up-cat-checklist');
   fb.style.color = 'var(--success)';
-  fb.textContent = `Uploaded ${data.photo.accessionId} — "${data.photo.title}"${data.photo.imageFilename ? ` (Saved as ${data.photo.imageFilename})` : ''}!`;
+  const statusNote = data.photo.status && data.photo.status !== 'published' ? ` Saved as ${data.photo.status === 'pending' ? 'Pending Review' : 'Draft'} — not yet visible on the kiosk.` : '';
+  const accNote = data.accessionAdjusted ? ` Accession ID ${data.accessionAdjusted.requested} was already used, so it was saved as ${data.accessionAdjusted.assigned}.` : '';
+  fb.textContent = `Uploaded ${data.photo.accessionId} — "${data.photo.title}"${data.photo.imageFilename ? ` (Saved as ${data.photo.imageFilename})` : ''}!${statusNote}${accNote}`;
   applyBootstrap(data.bootstrap);
 }
 
+function applyEditModalMode(isEvent) {
+  const titleLbl = document.getElementById('edit-title-label');
+  const courseLbl = document.getElementById('edit-course-label');
+  if (titleLbl) titleLbl.textContent = isEvent ? 'Event Name *' : 'Photo Title *';
+  if (courseLbl) courseLbl.textContent = isEvent ? 'Course Name' : 'Course';
+  const ct = isEvent ? 'event_photo' : 'course_photo';
+  document.querySelectorAll('#edit-photo-form [data-edit-field-key]').forEach((wrap) => {
+    const key = wrap.getAttribute('data-edit-field-key');
+    wrap.style.display = key === 'title' || isCoreFieldActive(key, ct) ? '' : 'none';
+  });
+  const rollPanel = document.getElementById('edit-named-roll-panel');
+  if (rollPanel) rollPanel.style.display = personFieldsApply(ct) ? '' : 'none';
+  const faceBtn = document.getElementById('edit-face-btn');
+  if (faceBtn) faceBtn.style.display = !isEvent && isFaceRecognitionEnabled() ? 'inline-flex' : 'none';
+}
+
+function handleEditCategoryChange(val) {
+  if (val === OTHER_SENTINEL) {
+    handleCategoryOther('edit-category', val);
+    return;
+  }
+  const isEvent = !isCourseCategoryName(val);
+  applyEditModalMode(isEvent);
+  renderCustomFields('edit', collectCustomFields('edit'));
+  renderTagBuilder('edit');
+  if (typeof renderCategoryChecklist === 'function') renderCategoryChecklist('edit-cat-checklist');
+}
+
 function openEditPhotoModal(photoId) {
-  const p = (STATE.photos || []).find((item) => item.id === photoId);
+  const p = findPhotoById(photoId);
   if (!p) return;
+  const isEvent = !isCoursePhoto(p);
   document.getElementById('edit-photo-id').value = p.id;
-  document.getElementById('edit-modal-heading').textContent = `Edit Metadata — ${p.accessionId}`;
+  document.getElementById('edit-modal-heading').textContent = isEvent ? 'Edit Event Photograph' : `Edit Metadata — ${p.accessionId}`;
   document.getElementById('edit-title').value = p.title;
   document.getElementById('edit-category').value = p.category;
   const editWingEl = document.getElementById('edit-wing');
@@ -2206,22 +2501,17 @@ function openEditPhotoModal(photoId) {
   }
   editWingEl.value = p.wing || '';
   document.getElementById('edit-course-name').value = p.courseName || p.courseDesignation || '';
-  const editLocEl = document.getElementById('edit-location');
-  if (editLocEl) editLocEl.value = p.location || '';
-  const editEtEl = document.getElementById('edit-event-type');
-  const existingEt = (p.customMetadata && p.customMetadata.eventType) || '';
-  if (editEtEl) {
-    if (existingEt && ![...editEtEl.options].some((o) => o.value === existingEt)) {
-      editEtEl.insertBefore(new Option(existingEt, existingEt, true, true), editEtEl.lastElementChild);
-    }
-    editEtEl.value = existingEt;
-  }
   document.getElementById('edit-batch').value = p.batchNumber || '';
   document.getElementById('edit-date').value = /^\d{4}-\d{2}-\d{2}$/.test(p.captureDate || '') ? p.captureDate : '';
   document.getElementById('edit-year').value = p.year || 2026;
   document.getElementById('edit-month').value = p.captureMonth || '';
   document.getElementById('edit-caption').value = p.caption || '';
   document.getElementById('edit-tags').value = (p.tags || []).join(', ');
+  const statusSel = document.getElementById('edit-status');
+  if (statusSel) statusSel.value = p.status === 'trash' ? 'draft' : (p.status || 'published');
+  if (typeof setChecklistSelection === 'function') {
+    setChecklistSelection('edit-cat-checklist', (p.categories || []).filter((c) => c !== p.category));
+  }
   renderTagBuilder('edit');
   renderCustomFields('edit', p.customMetadata || {});
   const roll = p.namedRoll || {};
@@ -2230,7 +2520,9 @@ function openEditPhotoModal(photoId) {
     standing1: normalizeEntryList(roll.standing1, 'Student'),
     standing2: normalizeEntryList(roll.standing2, 'Student'),
   };
+  if (typeof rollTableReset === 'function') rollTableReset(p.id);
   renderRollEditor('edit');
+  applyEditModalMode(isEvent);
   const ocrSt = document.getElementById('edit-ocr-status');
   const ocrPrev = document.getElementById('edit-ocr-preview');
   if (ocrSt) {
@@ -2242,6 +2534,8 @@ function openEditPhotoModal(photoId) {
     ocrPrev.value = '';
   }
   document.getElementById('edit-photo-feedback').textContent = '';
+  if (typeof updateEditPhotoNav === 'function') updateEditPhotoNav(p.id);
+  if (typeof showEditPhotoPreview === 'function') showEditPhotoPreview(p);
   document.getElementById('edit-photo-modal').classList.add('open');
 }
 
@@ -2268,9 +2562,15 @@ async function rescanEditingPhotoOcr() {
       return;
     }
     const f = data.fields || {};
+    const editIsEvent = !isCourseCategoryName(document.getElementById('edit-category').value);
     if (f.title) document.getElementById('edit-title').value = f.title;
-    if (f.category) document.getElementById('edit-category').value = f.category;
-    if (f.wing) {
+    if (f.category) {
+      const catIsCourse = isCourseCategoryName(f.category);
+      if ((editIsEvent && !catIsCourse) || (!editIsEvent && catIsCourse)) {
+        document.getElementById('edit-category').value = f.category;
+      }
+    }
+    if (!editIsEvent && f.wing) {
       const wSel = document.getElementById('edit-wing');
       if (![...wSel.options].some((o) => o.value === f.wing)) {
         wSel.insertBefore(new Option(f.wing, f.wing, true, true), wSel.lastElementChild);
@@ -2278,18 +2578,23 @@ async function rescanEditingPhotoOcr() {
       wSel.value = f.wing;
     }
     if (f.courseName) document.getElementById('edit-course-name').value = f.courseName;
-    if (f.batchNumber) document.getElementById('edit-batch').value = f.batchNumber;
-    if (f.captureDate && /^\d{4}-\d{2}-\d{2}$/.test(f.captureDate)) {
+    if (!editIsEvent && f.batchNumber) document.getElementById('edit-batch').value = f.batchNumber;
+    if (!editIsEvent && f.captureDate && /^\d{4}-\d{2}-\d{2}$/.test(f.captureDate)) {
       document.getElementById('edit-date').value = f.captureDate;
     }
     if (f.year) document.getElementById('edit-year').value = f.year;
     if (f.captureMonth) document.getElementById('edit-month').value = f.captureMonth;
-    if (f.caption) document.getElementById('edit-caption').value = f.caption;
+    if (!editIsEvent && f.caption) document.getElementById('edit-caption').value = f.caption;
     if (Array.isArray(f.tags) && f.tags.length) {
-      document.getElementById('edit-tags').value = f.tags.join(', ');
+      if (editIsEvent) {
+        const skip = new Set([f.wing, f.category].filter(Boolean).map((x) => String(x).toLowerCase()));
+        document.getElementById('edit-tags').value = f.tags.filter((t) => !skip.has(String(t).toLowerCase())).join(', ');
+      } else {
+        document.getElementById('edit-tags').value = f.tags.join(', ');
+      }
       renderTagBuilder('edit');
     }
-    if (f.namedRoll && typeof f.namedRoll === 'object') {
+    if (!editIsEvent && f.namedRoll && typeof f.namedRoll === 'object') {
       ROLL_EDITORS.edit = {
         sitting: normalizeEntryList(f.namedRoll.sitting, 'Student'),
         standing1: normalizeEntryList(f.namedRoll.standing1, 'Student'),
@@ -2300,6 +2605,7 @@ async function rescanEditingPhotoOcr() {
     if (prev) {
       prev.style.display = 'block';
       prev.value = data.ocrText || '(No text detected)';
+      renderContextCorrection('edit-ocr-preview', data);
     }
     if (st) {
       st.textContent = `Rescan complete (${data.ocrEngine || 'OCR'} • ${data.llmSource || 'parser'}). Review fields below and click Save Metadata Changes.`;
@@ -2309,35 +2615,40 @@ async function rescanEditingPhotoOcr() {
   }
 }
 
-function closeEditPhotoModal() {
+function closeEditPhotoModal(force = false) {
+  if (!force && typeof rollTableDirty === 'function' && rollTableDirty()
+    && !window.confirm('You have unsaved name changes. Close without saving them?')) return;
   document.getElementById('edit-photo-modal').classList.remove('open');
 }
 
 async function savePhotoMetadataEdits(e) {
   e.preventDefault();
   const photoId = document.getElementById('edit-photo-id').value;
-  const editCourseName = document.getElementById('edit-course-name').value.trim();
-  const editBatchNum = document.getElementById('edit-batch').value.trim();
-  const editLocation = (document.getElementById('edit-location')?.value || '').trim() || 'Mhow, MP';
-  const editEtEl = document.getElementById('edit-event-type');
-  const editEventType = editEtEl && editEtEl.value !== '__OTHER__' ? editEtEl.value.trim() : '';
+  const editCategory = document.getElementById('edit-category').value;
+  const isEvent = !isCourseCategoryName(editCategory);
+  const ct = isEvent ? 'event_photo' : 'course_photo';
+  const active = (key) => isCoreFieldActive(key, ct);
+  const existing = findPhotoById(photoId) || {};
+  const editCourseName = active('courseName') ? document.getElementById('edit-course-name').value.trim() : '';
+  const editBatchNum = active('batchNumber') ? document.getElementById('edit-batch').value.trim() : '';
   const customMeta = collectCustomFields('edit');
-  if (editEventType) customMeta.eventType = editEventType;
 
   const payload = {
     title: document.getElementById('edit-title').value.trim(),
-    category: document.getElementById('edit-category').value,
-    wing: document.getElementById('edit-wing').value,
+    category: editCategory,
+    categories: typeof getChecklistCategories === 'function' ? getChecklistCategories('edit-cat-checklist') : undefined,
+    status: document.getElementById('edit-status')?.value || existing.status || 'published',
+    wing: active('wing') ? document.getElementById('edit-wing').value : '',
     courseName: editCourseName,
     batchNumber: editBatchNum,
     courseDesignation: [editCourseName, editBatchNum].filter(Boolean).join(' '),
-    location: editLocation,
-    captureDate: document.getElementById('edit-date').value.trim(),
-    year: Number(document.getElementById('edit-year').value) || 2026,
-    captureMonth: document.getElementById('edit-month').value,
-    caption: document.getElementById('edit-caption').value.trim(),
-    tags: document.getElementById('edit-tags').value,
-    namedRoll: getCleanRollPayload('edit'),
+    location: isEvent ? '' : (existing.location || (STATE.settings || {}).defaultLocation || ''),
+    captureDate: active('captureDate') ? document.getElementById('edit-date').value.trim() : '',
+    year: Number(document.getElementById('edit-year').value) || Number((STATE.settings || {}).defaultYear) || 2026,
+    captureMonth: active('captureMonth') ? document.getElementById('edit-month').value : '',
+    caption: active('caption') ? document.getElementById('edit-caption').value.trim() : '',
+    tags: active('tags') ? document.getElementById('edit-tags').value : '',
+    namedRoll: personFieldsApply(ct) ? getCleanRollPayload('edit') : { sitting: [], standing1: [], standing2: [] },
     customMetadata: customMeta,
   };
 
@@ -2349,7 +2660,8 @@ async function savePhotoMetadataEdits(e) {
   const data = await res.json();
   if (res.ok) {
     applyBootstrap(data.bootstrap);
-    closeEditPhotoModal();
+    if (typeof EDIT_PHOTO_DIRTY !== 'undefined') EDIT_PHOTO_DIRTY = false;
+    closeEditPhotoModal(true);
   } else {
     document.getElementById('edit-photo-feedback').textContent = data.message || data.error;
   }
@@ -2357,14 +2669,9 @@ async function savePhotoMetadataEdits(e) {
 
 async function deleteCurrentEditingPhoto() {
   const photoId = document.getElementById('edit-photo-id').value;
-  const res = await fetch(`/api/v1/photos/${encodeURIComponent(photoId)}`, {
-    method: 'DELETE',
-    headers: authHeaders(),
-  });
-  const data = await res.json();
-  if (res.ok) {
-    applyBootstrap(data.bootstrap);
-    closeEditPhotoModal();
-  }
+  const p = findPhotoById(photoId);
+  if (!window.confirm(`Move "${p ? p.title : photoId}" to Trash? You can restore it from Manage → Trash.`)) return;
+  const data = await runBulkRequest('photo', [photoId], 'trash');
+  if (data) closeEditPhotoModal(true);
 }
 

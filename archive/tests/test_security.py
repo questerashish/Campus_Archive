@@ -83,7 +83,7 @@ class SecurityAndSqliteHealthTests(BaseArchiveTestCase):
                     "category": "Course Portrait",
                     "wing": "Signal Wing",
                     "year": "notanumber",
-                    "namedRoll": {"sitting": [{"name": "Col O'Brien", "role": "Staff"}], "standing1": [], "standing2": []},
+                    "namedRoll": {"sitting": [{"name": "Col O'Zephyr", "role": "Staff"}], "standing1": [], "standing2": []},
                 }
             ),
             content_type="application/json",

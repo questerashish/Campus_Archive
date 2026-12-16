@@ -1,0 +1,121 @@
+    <!-- ADMIN-ONLY PHOTO ENHANCE & RESTORATION STUDIO -->
+    <section id="view-enhance" class="view-panel" aria-label="Admin Photo Enhance">
+      <div class="interior-page" style="max-width:none;width:100%;">
+        <div class="page-header">
+          <div>
+            <div class="kicker">ADMIN CURATION STUDIO • 100% OFFLINE</div>
+            <h1 class="font-serif" style="font-size:32px;">Photo Enhance &amp; Restoration</h1>
+          </div>
+          <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;">
+            <button type="button" class="btn-outline" onclick="switchView('archive')">All Photos</button>
+            <button type="button" class="btn-outline" onclick="switchView('manage')">Manage Content</button>
+          </div>
+        </div>
+
+        <div class="archival-card" style="padding:20px;gap:16px;">
+          <div style="display:grid;grid-template-columns:minmax(260px, 2fr) minmax(200px, 1fr);gap:14px;align-items:end;">
+            <div>
+              <label class="meta-label" for="enhance-photo-select">Select Archive Photograph *</label>
+              <select id="enhance-photo-select" class="select-control" onchange="onEnhancePhotoSelected()"></select>
+            </div>
+            <div>
+              <label class="meta-label" for="enhance-photo-filter">Filter List</label>
+              <input id="enhance-photo-filter" class="input-control" placeholder="Filter by title, course, or ID..." oninput="populateEnhancePhotoSelect()" />
+            </div>
+          </div>
+
+          <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+            <span class="meta-label" style="margin:0 6px 0 0;">Presets:</span>
+            <button type="button" class="btn-outline" onclick="applyEnhancePreset('archival_restore')">Archival Restore</button>
+            <button type="button" class="btn-outline" onclick="applyEnhancePreset('clarity')">Clarity &amp; Crisp</button>
+            <button type="button" class="btn-outline" onclick="applyEnhancePreset('fade_repair')">Fade &amp; Tone Repair</button>
+            <button type="button" class="btn-outline" onclick="applyEnhancePreset('upscale_2x')">2× Upscale</button>
+            <button type="button" class="btn-outline" onclick="applyEnhancePreset('bw_crisp')">B&amp;W Archival Crisp</button>
+            <button type="button" class="btn-outline" onclick="resetEnhanceControls()">Reset</button>
+          </div>
+
+          <div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(190px, 1fr));gap:14px;align-items:center;">
+            <div>
+              <label class="meta-label" for="enh-brightness">Brightness: <span id="enh-brightness-val">1.00</span></label>
+              <input id="enh-brightness" type="range" min="0.5" max="1.8" step="0.02" value="1.0" class="input-control" oninput="onEnhanceSliderInput()" />
+            </div>
+            <div>
+              <label class="meta-label" for="enh-contrast">Contrast: <span id="enh-contrast-val">1.00</span></label>
+              <input id="enh-contrast" type="range" min="0.5" max="2.0" step="0.02" value="1.0" class="input-control" oninput="onEnhanceSliderInput()" />
+            </div>
+            <div>
+              <label class="meta-label" for="enh-sharpness">Sharpness: <span id="enh-sharpness-val">1.00</span></label>
+              <input id="enh-sharpness" type="range" min="0.0" max="3.0" step="0.05" value="1.0" class="input-control" oninput="onEnhanceSliderInput()" />
+            </div>
+            <div>
+              <label class="meta-label" for="enh-color">Color Saturation: <span id="enh-color-val">1.00</span></label>
+              <input id="enh-color" type="range" min="0.0" max="2.0" step="0.05" value="1.0" class="input-control" oninput="onEnhanceSliderInput()" />
+            </div>
+            <div>
+              <label class="meta-label" for="enh-denoise">Denoise: <span id="enh-denoise-val">0</span></label>
+              <input id="enh-denoise" type="range" min="0" max="100" step="5" value="0" class="input-control" oninput="onEnhanceSliderInput()" />
+            </div>
+            <div>
+              <label class="meta-label" for="enh-upscale">Resolution Scale</label>
+              <select id="enh-upscale" class="select-control" onchange="onEnhanceSliderInput()">
+                <option value="1">1× (Original Size)</option>
+                <option value="2">2× (High-Res Upscale)</option>
+              </select>
+            </div>
+          </div>
+
+          <div style="display:flex;gap:18px;flex-wrap:wrap;align-items:center;">
+            <label style="display:flex;align-items:center;gap:6px;font-size:13px;">
+              <input type="checkbox" id="enh-autocontrast" onchange="onEnhanceSliderInput()" />
+              <span>Auto-Levels &amp; Local Contrast (CLAHE)</span>
+            </label>
+            <label style="display:flex;align-items:center;gap:6px;font-size:13px;">
+              <input type="checkbox" id="enh-grayscale" onchange="onEnhanceSliderInput()" />
+              <span>Monochrome (B&amp;W Print)</span>
+            </label>
+          </div>
+
+          <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;border-top:1px solid var(--outline-soft);padding-top:14px;">
+            <button type="button" id="enh-preview-btn" class="btn-primary" onclick="runEnhancePreview()">
+              <span class="material-symbols-outlined" style="font-size:18px;">auto_fix_high</span>
+              <span>Generate Enhanced Preview</span>
+            </button>
+            <button type="button" id="enh-save-replace-btn" class="btn-outline" onclick="saveEnhancedPhoto('replace')">
+              <span class="material-symbols-outlined" style="font-size:18px;">save</span>
+              <span>Replace Original Photo</span>
+            </button>
+            <button type="button" id="enh-save-copy-btn" class="btn-outline" onclick="saveEnhancedPhoto('copy')">
+              <span class="material-symbols-outlined" style="font-size:18px;">library_add</span>
+              <span>Save as New Copy</span>
+            </button>
+            <a id="enh-download-link" class="btn-outline" href="#" download="enhanced_photo.jpg" style="display:none;">
+              <span class="material-symbols-outlined" style="font-size:18px;">download</span>
+              <span>Download Enhanced</span>
+            </a>
+            <span id="enh-status" class="font-mono" style="font-size:12px;color:var(--secondary);"></span>
+          </div>
+        </div>
+
+        <div class="enhance-compare-grid">
+          <div class="archival-card" style="padding:16px;gap:10px;">
+            <div style="display:flex;justify-content:space-between;align-items:center;">
+              <span class="meta-label" style="margin:0;">Original Photograph</span>
+              <span id="enh-orig-info" class="font-mono" style="font-size:11px;color:var(--text-muted);"></span>
+            </div>
+            <div class="enhance-stage">
+              <img id="enh-orig-img" src="" alt="Original photograph" />
+            </div>
+          </div>
+
+          <div class="archival-card" style="padding:16px;gap:10px;">
+            <div style="display:flex;justify-content:space-between;align-items:center;">
+              <span class="meta-label" style="margin:0;">Enhanced Output</span>
+              <span id="enh-out-info" class="font-mono" style="font-size:11px;color:var(--secondary);"></span>
+            </div>
+            <div class="enhance-stage">
+              <img id="enh-out-img" src="" alt="Enhanced photograph preview" />
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>

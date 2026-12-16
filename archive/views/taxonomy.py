@@ -11,9 +11,11 @@ from typing import Any, Dict, List, Optional
 
 from django.http import HttpRequest, JsonResponse
 
+from ..curation import merge_tags, normalize_content_types, replace_tag_everywhere
 from ..models import (
     CampusUser,
     ControlledTag,
+    KnowledgeDocument,
     MediaResource,
     MetadataFieldConfig,
     PhotoCategory,
@@ -71,6 +73,8 @@ def ensure_tags_and_category_exist(
 ) -> None:
     if category_name:
         code = category_name.upper().replace(" ", "_")[:32]
+        if PhotoCategory.objects.filter(code=code).exists():
+            code = f"{code[:26]}_{uuid.uuid4().hex[:5].upper()}"
         if not PhotoCategory.objects.filter(name__iexact=category_name).exists():
             PhotoCategory.objects.create(
                 category_id=f"CAT-{uuid.uuid4().hex[:6].upper()}",
@@ -99,6 +103,84 @@ def ensure_tags_and_category_exist(
                         ensure_group_tag("subject", ptag)
 
 
+def _slugify(raw: str, max_len: int = 120) -> str:
+    return re.sub(r"[^a-z0-9]+", "-", (raw or "").lower()).strip("-")[:max_len]
+
+
+def _norm_label(raw: str) -> str:
+    """Comparison key: case, spaces and punctuation ignored ("FCC & EW" == "fcc&ew")."""
+    return re.sub(r"[^a-z0-9]+", "", (raw or "").lower())
+
+
+def find_existing_tag(group_key: str, label: str):
+    """Returns (tag, matched_by) for a tag in `group_key` that already means `label`, else (None, "")."""
+    exact = ControlledTag.objects.filter(group_key__iexact=group_key, canonical_label__iexact=label).first()
+    if exact:
+        return exact, "same name"
+    key = _norm_label(label)
+    if not key:
+        return None, ""
+    for tag in ControlledTag.objects.filter(group_key__iexact=group_key):
+        if _norm_label(tag.canonical_label) == key:
+            return tag, "same name (spacing/punctuation differs)"
+        if any(_norm_label(s) == key for s in (tag.synonyms or [])):
+            return tag, "synonym"
+    return None, ""
+
+
+def _create_tag(actor, label: str, group_key: str, body: Dict[str, Any]) -> ControlledTag:
+    namespace = str(body.get("namespace", group_key)).strip().lower() or group_key
+    slug = label.lower().replace(" ", "-")[:40]
+    code = str(body.get("code", "")).strip() or f"{group_key}:{slug}"
+    if ControlledTag.objects.filter(code=code).exists():
+        code = f"{group_key}:{slug}-{uuid.uuid4().hex[:4]}"
+    tag = ControlledTag.objects.create(
+        tag_id=f"tag-{uuid.uuid4().hex[:8]}",
+        namespace=namespace,
+        group_key=group_key,
+        applies_to_role=str(body.get("appliesToRole", "")).strip(),
+        code=code,
+        canonical_label=label,
+        slug=_slugify(str(body.get("slug", "")).strip() or label),
+        content_types=normalize_content_types(body.get("contentTypes", [])),
+        synonyms=normalize_tag_list(body.get("synonyms", [])),
+        status="active",
+    )
+    record_audit_event(
+        actor,
+        "CREATE_TAG",
+        tag.code,
+        f"{actor.display_name} created tag '{tag.canonical_label}' ({tag.code}) in group '{group_key}'.",
+    )
+    return tag
+
+
+def _group_label(group_key: str) -> str:
+    grp = TagGroup.objects.filter(key=group_key).first()
+    return grp.label if grp else group_key
+
+
+def _category_parent_error(cat_id: str, parent_id: str) -> Optional[str]:
+    """Validates a parent assignment (exists, not self, no cycles)."""
+    if not parent_id:
+        return None
+    if parent_id == cat_id:
+        return "A category cannot be its own parent."
+    parents = dict(PhotoCategory.objects.values_list("category_id", "parent_id"))
+    if parent_id not in parents:
+        return "Parent category not found."
+    seen = set()
+    cur = parent_id
+    while cur:
+        if cur == cat_id:
+            return "That parent would create a category loop."
+        if cur in seen:
+            break
+        seen.add(cur)
+        cur = parents.get(cur, "")
+    return None
+
+
 def categories_collection_view(request: HttpRequest) -> JsonResponse:
     ensure_archive_seeded()
     if request.method == "GET":
@@ -119,19 +201,33 @@ def categories_collection_view(request: HttpRequest) -> JsonResponse:
         )
         wing = str(body.get("wing", "Signal Wing")).strip() or "Signal Wing"
         description = str(body.get("description", "")).strip()
+        parent_id = str(body.get("parentId", "")).strip()
+        slug = _slugify(str(body.get("slug", "")).strip() or name)
 
         if not name:
             return JsonResponse({"error": "CATEGORY_NAME_REQUIRED"}, status=400)
-        if PhotoCategory.objects.filter(code=code).exists():
+        parent_err = _category_parent_error("", parent_id)
+        if parent_err:
+            return JsonResponse({"error": "INVALID_PARENT", "message": parent_err}, status=400)
+        if PhotoCategory.objects.filter(name__iexact=name).exists():
             return JsonResponse(
-                {"error": "CATEGORY_CODE_EXISTS", "message": f"Category '{code}' already exists."},
+                {"error": "CATEGORY_EXISTS", "message": f"Category '{name}' already exists."},
                 status=400,
             )
+        if PhotoCategory.objects.filter(code=code).exists():
+            if str(body.get("code", "")).strip():
+                return JsonResponse(
+                    {"error": "CATEGORY_CODE_EXISTS", "message": f"Category code '{code}' already exists."},
+                    status=400,
+                )
+            code = f"{code[:24]}_{uuid.uuid4().hex[:5].upper()}"
 
         cat = PhotoCategory.objects.create(
             category_id=f"CAT-{uuid.uuid4().hex[:6].upper()}",
             code=code,
             name=name,
+            slug=slug,
+            parent_id=parent_id,
             wing=wing,
             description=description,
         )
@@ -167,10 +263,24 @@ def category_detail_view(request: HttpRequest, category_id: str) -> JsonResponse
             cat.wing = str(body["wing"]).strip()
         if "description" in body:
             cat.description = str(body["description"]).strip()
+        if "slug" in body:
+            cat.slug = _slugify(str(body["slug"]).strip() or cat.name)
+        if "parentId" in body:
+            new_parent = str(body["parentId"] or "").strip()
+            parent_err = _category_parent_error(cat.category_id, new_parent)
+            if parent_err:
+                return JsonResponse({"error": "INVALID_PARENT", "message": parent_err}, status=400)
+            cat.parent_id = new_parent
         cat.save()
 
         if old_name != cat.name:
             MediaResource.objects.filter(category=old_name).update(category=cat.name)
+            for model in (MediaResource, KnowledgeDocument):
+                for item in model.objects.all():
+                    cats = list(item.categories or [])
+                    if old_name in cats:
+                        item.categories = [cat.name if c == old_name else c for c in cats]
+                        item.save(update_fields=["categories", "updated_at"])
 
         record_audit_event(
             actor,
@@ -182,6 +292,7 @@ def category_detail_view(request: HttpRequest, category_id: str) -> JsonResponse
 
     if request.method == "DELETE":
         code = cat.code
+        PhotoCategory.objects.filter(parent_id=cat.category_id).update(parent_id=cat.parent_id or "")
         cat.delete()
         record_audit_event(
             actor,
@@ -211,49 +322,90 @@ def tags_collection_view(request: HttpRequest) -> JsonResponse:
             or str(body.get("namespace", "subject")).strip().lower()
             or "subject"
         )
-        namespace = str(body.get("namespace", group_key)).strip().lower() or group_key
-        applies_to_role = str(body.get("appliesToRole", "")).strip()
-        synonyms = normalize_tag_list(body.get("synonyms", []))
-
         if not label:
             return JsonResponse({"error": "TAG_LABEL_REQUIRED"}, status=400)
 
-        existing = ControlledTag.objects.filter(
-            group_key__iexact=group_key, canonical_label__iexact=label
-        ).first()
+        existing, matched_by = find_existing_tag(group_key, label)
         if existing:
+            # Not an error (callers such as "+ Other" just reuse it), but say so clearly.
             return JsonResponse(
-                {"tag": existing.to_dict(), **optional_bootstrap(request, actor)},
+                {
+                    "tag": existing.to_dict(),
+                    "existed": True,
+                    "matchedBy": matched_by,
+                    "message": f"'{existing.canonical_label}' already exists in {_group_label(group_key)} ({matched_by}) — nothing added.",
+                    **optional_bootstrap(request, actor),
+                },
                 status=200,
             )
 
-        slug = label.lower().replace(" ", "-")[:40]
-        code = str(body.get("code", "")).strip() or f"{group_key}:{slug}"
-        if ControlledTag.objects.filter(code=code).exists():
-            code = f"{group_key}:{slug}-{uuid.uuid4().hex[:4]}"
-
-        tag = ControlledTag.objects.create(
-            tag_id=f"tag-{uuid.uuid4().hex[:8]}",
-            namespace=namespace,
-            group_key=group_key,
-            applies_to_role=applies_to_role,
-            code=code,
-            canonical_label=label,
-            synonyms=synonyms,
-            status="active",
-        )
-        record_audit_event(
-            actor,
-            "CREATE_TAG",
-            tag.code,
-            f"{actor.display_name} created tag '{tag.canonical_label}' ({tag.code}) in group '{group_key}'.",
-        )
+        tag = _create_tag(actor, label, group_key, body)
         return JsonResponse(
-            {"tag": tag.to_dict(), **optional_bootstrap(request, actor)},
+            {"tag": tag.to_dict(), "existed": False, **optional_bootstrap(request, actor)},
             status=201,
         )
 
     return JsonResponse({"error": "METHOD_NOT_ALLOWED"}, status=405)
+
+
+MAX_BULK_TAGS = 500
+
+
+def tags_bulk_view(request: HttpRequest) -> JsonResponse:
+    """
+    `POST /api/v1/tags/bulk` `{groupKey, labels: [...], appliesToRole?}`
+    Creates every label that is new in the group and reports the ones that already exist.
+    """
+    if request.method != "POST":
+        return JsonResponse({"error": "METHOD_NOT_ALLOWED"}, status=405)
+    actor, err = auth_or_error(request)
+    if err is not None:
+        return err
+    body = parse_json_body(request)
+    group_key = str(body.get("groupKey", "")).strip() or "subject"
+    if not TagGroup.objects.filter(key=group_key).exists():
+        return JsonResponse({"error": "TAG_GROUP_NOT_FOUND", "message": f"Tag group '{group_key}' does not exist."}, status=400)
+    raw = body.get("labels") or []
+    if isinstance(raw, str):
+        raw = raw.splitlines()
+    labels: List[str] = []
+    seen = set()
+    duplicates_in_input: List[str] = []
+    for item in raw:
+        label = re.sub(r"\s+", " ", str(item or "")).strip()[:120]
+        if not label:
+            continue
+        key = _norm_label(label) or label.lower()
+        if key in seen:
+            duplicates_in_input.append(label)
+            continue
+        seen.add(key)
+        labels.append(label)
+    if not labels:
+        return JsonResponse({"error": "TAG_LABEL_REQUIRED", "message": "Enter at least one tag."}, status=400)
+    if len(labels) > MAX_BULK_TAGS:
+        return JsonResponse({"error": "TOO_MANY_ITEMS", "message": f"Add at most {MAX_BULK_TAGS} tags at a time."}, status=400)
+
+    created: List[Dict[str, Any]] = []
+    existing: List[Dict[str, Any]] = []
+    extra = {"appliesToRole": body.get("appliesToRole", "")}
+    for label in labels:
+        tag, matched_by = find_existing_tag(group_key, label)
+        if tag:
+            existing.append({"label": label, "tag": tag.to_dict(), "matchedBy": matched_by})
+            continue
+        created.append(_create_tag(actor, label, group_key, extra).to_dict())
+    return JsonResponse(
+        {
+            "groupKey": group_key,
+            "groupLabel": _group_label(group_key),
+            "created": created,
+            "existing": existing,
+            "duplicatesInInput": duplicates_in_input,
+            **optional_bootstrap(request, actor),
+        },
+        status=201 if created else 200,
+    )
 
 
 def tag_detail_view(request: HttpRequest, tag_id: str) -> JsonResponse:
@@ -274,16 +426,34 @@ def tag_detail_view(request: HttpRequest, tag_id: str) -> JsonResponse:
             tag.namespace = str(body["namespace"]).strip().lower()
         if "synonyms" in body:
             tag.synonyms = normalize_tag_list(body["synonyms"])
+        if "groupKey" in body and str(body["groupKey"]).strip():
+            tag.group_key = str(body["groupKey"]).strip()
+        if "appliesToRole" in body:
+            tag.applies_to_role = str(body["appliesToRole"] or "").strip()
+        if "slug" in body:
+            tag.slug = _slugify(str(body["slug"]).strip() or tag.canonical_label)
+        if "contentTypes" in body:
+            tag.content_types = normalize_content_types(body["contentTypes"])
+        if old_label != tag.canonical_label:
+            clash = (
+                ControlledTag.objects.filter(
+                    group_key__iexact=tag.group_key, canonical_label__iexact=tag.canonical_label
+                )
+                .exclude(pk=tag.pk)
+                .first()
+            )
+            if clash:
+                return JsonResponse(
+                    {
+                        "error": "TAG_EXISTS",
+                        "message": f"'{tag.canonical_label}' already exists in this group — use Merge instead.",
+                    },
+                    status=400,
+                )
         tag.save()
 
         if old_label != tag.canonical_label:
-            for photo in MediaResource.objects.all():
-                if old_label in (photo.tags or []):
-                    photo.tags = [
-                        tag.canonical_label if t == old_label else t
-                        for t in photo.tags
-                    ]
-                    photo.save()
+            replace_tag_everywhere([old_label], tag.canonical_label)
 
         record_audit_event(
             actor,
@@ -297,10 +467,8 @@ def tag_detail_view(request: HttpRequest, tag_id: str) -> JsonResponse:
         label = tag.canonical_label
         code = tag.code
         tag.delete()
-        for photo in MediaResource.objects.all():
-            if label in (photo.tags or []):
-                photo.tags = [t for t in photo.tags if t != label]
-                photo.save()
+        if not ControlledTag.objects.filter(canonical_label__iexact=label).exists():
+            replace_tag_everywhere([label], None)
         record_audit_event(
             actor,
             "DELETE_TAG",
@@ -310,6 +478,39 @@ def tag_detail_view(request: HttpRequest, tag_id: str) -> JsonResponse:
         return JsonResponse({"deleted": tag_id, **optional_bootstrap(request, actor)})
 
     return JsonResponse({"error": "METHOD_NOT_ALLOWED"}, status=405)
+
+
+def tags_merge_view(request: HttpRequest) -> JsonResponse:
+    """
+    `POST /api/v1/tags/merge` `{targetId, sourceIds: [...]}`
+    Rewrites every photo / person-cell / document tag from the sources to the target,
+    keeps the source labels as target synonyms, and deletes the source tags.
+    """
+    if request.method != "POST":
+        return JsonResponse({"error": "METHOD_NOT_ALLOWED"}, status=405)
+    actor, err = auth_or_error(request)
+    if err is not None:
+        return err
+    body = parse_json_body(request)
+    target = ControlledTag.objects.filter(tag_id=str(body.get("targetId", ""))).first()
+    if not target:
+        return JsonResponse({"error": "TAG_NOT_FOUND", "message": "Choose a tag to merge into."}, status=404)
+    source_ids = [str(x) for x in (body.get("sourceIds") or []) if str(x) != target.tag_id]
+    sources = list(ControlledTag.objects.filter(tag_id__in=source_ids))
+    if not sources:
+        return JsonResponse(
+            {"error": "NO_SOURCE_TAGS", "message": "Select at least one other tag to merge."},
+            status=400,
+        )
+    counts = merge_tags(target, sources)
+    record_audit_event(
+        actor,
+        "MERGE_TAGS",
+        target.code,
+        f"{actor.display_name} merged {', '.join(s.canonical_label for s in sources)} into "
+        f"'{target.canonical_label}' ({counts['photos']} photo(s), {counts['docs']} document(s) updated).",
+    )
+    return JsonResponse({"tag": target.to_dict(), "result": counts, **optional_bootstrap(request, actor)})
 
 
 def tag_groups_collection_view(request: HttpRequest) -> JsonResponse:
@@ -348,6 +549,7 @@ def tag_groups_collection_view(request: HttpRequest) -> JsonResponse:
             scope=scope if scope in (TagGroup.SCOPE_PHOTO, TagGroup.SCOPE_PERSON) else TagGroup.SCOPE_PERSON,
             input_mode=input_mode if input_mode in (TagGroup.INPUT_DROPDOWN_OTHER, TagGroup.INPUT_COMMA_TAGS) else TagGroup.INPUT_DROPDOWN_OTHER,
             allow_inline_add=allow_inline_add,
+            content_types=normalize_content_types(body.get("contentTypes", [])),
             sort_order=sort_order,
         )
         record_audit_event(
@@ -380,7 +582,9 @@ def tag_group_detail_view(request: HttpRequest, group_id: str) -> JsonResponse:
         if "allowInlineAdd" in body:
             grp.allow_inline_add = bool(body["allowInlineAdd"])
         if "sortOrder" in body:
-            grp.sort_order = int(body["sortOrder"])
+            grp.sort_order = parse_int(body["sortOrder"], grp.sort_order)
+        if "contentTypes" in body:
+            grp.content_types = normalize_content_types(body["contentTypes"])
         grp.save()
         return JsonResponse({"tagGroup": grp.to_dict(), **optional_bootstrap(request, actor)})
 
@@ -438,6 +642,7 @@ def field_configs_collection_view(request: HttpRequest) -> JsonResponse:
             visible=visible,
             show_in_public_filter=show_in_public_filter,
             is_core=False,
+            applies_to_types=normalize_content_types(body.get("appliesToTypes", [])),
             sort_order=sort_order,
         )
         record_audit_event(
@@ -480,7 +685,9 @@ def field_config_detail_view(request: HttpRequest, field_id: str) -> JsonRespons
         if "showInPublicFilter" in body:
             cfg.show_in_public_filter = bool(body["showInPublicFilter"])
         if "sortOrder" in body:
-            cfg.sort_order = int(body["sortOrder"])
+            cfg.sort_order = parse_int(body["sortOrder"], cfg.sort_order)
+        if "appliesToTypes" in body:
+            cfg.applies_to_types = normalize_content_types(body["appliesToTypes"])
         cfg.save()
         record_audit_event(
             actor,

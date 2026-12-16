@@ -241,7 +241,7 @@ powershell -ExecutionPolicy Bypass -File .\install.ps1 -Run -Kiosk
 |---|---|---|---|
 | **Admin** | `admin` | `admin123` | Users, modular schema/tag groups, Ollama model config, consents, biometric purge, curation |
 | **Archive Manager** | `manager` | `manager123` | Single/bulk photo & document uploads, OCR/LLM extraction, metadata/tags editing, face confirmation |
-| **Archive Manager** | `tiwari` | `manager123` | Secondary curator account |
+| **Archive Manager** | `manager2` | `manager123` | Secondary curator account |
 
 ---
 

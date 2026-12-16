@@ -227,43 +227,81 @@ def _get_rapidocr_engine() -> Any:
         return None
 
 
+def _rapidocr_pass(engine: Any, bgr: Any, y_off: float = 0.0) -> List[Tuple[float, float, float, float, str, float]]:
+    """One RapidOCR run; returns (y_mid, x_min, x_max, height, text, conf) in page coordinates."""
+    try:
+        result, _ = engine(bgr)
+    except Exception:
+        return []
+    out = []
+    for entry in result or []:
+        if not entry or len(entry) < 3:
+            continue
+        box, text, conf = entry[0], str(entry[1] or "").strip(), float(entry[2] or 0.0)
+        if conf < 0.35 or not text or not re.search(r"[A-Za-z0-9]", text):
+            continue
+        ys = [float(pt[1]) + y_off for pt in box]
+        xs = [float(pt[0]) for pt in box]
+        out.append(((min(ys) + max(ys)) / 2.0, min(xs), max(xs), max(12.0, max(ys) - min(ys)), text, conf))
+    return out
+
+
+def _rapidocr_detect_items(engine: Any, file_path: str) -> List[Tuple[float, float, float, float, str]]:
+    """Full-image pass plus full-width bands padded to squares. The detector resizes the whole
+    image, so long caption lines in wide photos are easily missed; bands keep them readable.
+    Overlapping detections from different passes are merged (higher confidence wins)."""
+    import numpy as np
+    from PIL import Image
+
+    with Image.open(file_path) as im:
+        rgb = im.convert("RGB")
+    w, h = rgb.size
+    found = _rapidocr_pass(engine, np.array(rgb)[:, :, ::-1])
+
+    # Bands are slower (~3 s on CPU): only when the image is very wide, or the full pass read no people
+    full_text = " ".join(t[4] for t in found)
+    people_found = bool(re.search(r"(?i)sitting|standing", full_text)) or len(
+        re.findall(rf"(?<![A-Za-z]){_RANK_PATTERN}\b", full_text, re.IGNORECASE)
+    ) >= 2
+    band_h = max(300, int(w * 0.35))
+    if w >= 600 and (w / max(1, h) >= 2.2 or not people_found):
+        step = max(150, int(band_h * 0.7))
+        top = 0
+        while True:
+            bottom = min(h, top + band_h)
+            band = rgb.crop((0, top, w, bottom))
+            side = max(w, bottom - top)
+            canvas = Image.new("RGB", (side, side), "white")
+            canvas.paste(band, (0, 0))
+            found.extend(_rapidocr_pass(engine, np.array(canvas)[:, :, ::-1], y_off=float(top)))
+            if bottom >= h:
+                break
+            top += step
+
+    # Merge duplicates: same line (close centre) and overlapping horizontally
+    found.sort(key=lambda t: -t[5])
+    kept: List[Tuple[float, float, float, float, str, float]] = []
+    for it in found:
+        y, x0, x1, hh, _txt, _c = it
+        dup = False
+        for k in kept:
+            ky, kx0, kx1, kh, _kt, _kc = k
+            if abs(y - ky) <= max(hh, kh) * 0.5:
+                overlap = min(x1, kx1) - max(x0, kx0)
+                if overlap > 0.5 * min(x1 - x0, kx1 - kx0):
+                    dup = True
+                    break
+        if not dup:
+            kept.append(it)
+    return [(y, x0, x1, hh, txt) for (y, x0, x1, hh, txt, _c) in kept]
+
+
 def _run_rapidocr_ocr(file_path: str) -> List[str]:
     engine = _get_rapidocr_engine()
     if engine is None:
         return []
     try:
-        result = None
-        try:
-            result, _ = engine(file_path)
-        except Exception:
-            result = None
-        if not result:
-            try:
-                import numpy as np
-                from PIL import Image
-
-                with Image.open(file_path) as im:
-                    rgb = im.convert("RGB")
-                    bgr = np.array(rgb)[:, :, ::-1]
-                result, _ = engine(bgr)
-            except Exception:
-                result = None
-        if not result:
-            return []
-
-        items: List[Tuple[float, float, float, str]] = []
-        for entry in result:
-            if not entry or len(entry) < 3:
-                continue
-            box, text, conf = entry[0], str(entry[1] or "").strip(), float(entry[2] or 0.0)
-            if conf < 0.35 or not text or not re.search(r"[A-Za-z0-9]", text):
-                continue
-            ys = [float(pt[1]) for pt in box]
-            xs = [float(pt[0]) for pt in box]
-            y_mid = (min(ys) + max(ys)) / 2.0
-            height = max(12.0, max(ys) - min(ys))
-            items.append((y_mid, min(xs), max(xs), height, text))
-
+        items = _rapidocr_detect_items(engine, file_path)
         if not items:
             return []
 
@@ -404,6 +442,76 @@ def _extract_json_block(text: str) -> Optional[Dict[str, Any]]:
     return None
 
 
+
+COLLEGE_HEADER = "MILITARY COLLEGE OF TELECOMMUNICATION ENGINEERING, MHOW (MP)"
+FCC_EW_WING = "Faculty of Combat Communication & Electronic Warfare (FCC&EW)"
+_COLLEGE_START_RE = re.compile(
+    r"(?i)\b\w{0,5}?t[il1a]*ry\s*c[o0]llege\s*[o0]f\s*telec[o0]m"
+)
+_COLLEGE_END_RE = re.compile(
+    r"(?i)mh[o0]w\b\s*(?:[(\[]\s*m\.?\s*p\.?\s*[)\].]?|m\.?\s*p\b\.?)?"
+)
+_COLLEGE_ENG_RE = re.compile(r"(?i)eng[il1]neer[il1]ng\b[.,]?")
+
+
+def _split_college_header(line: str) -> str:
+    """Normalise the college name and move anything printed after it on the same
+    line (usually the course, e.g. 'SIGS (RC) 73 COURSE') onto its own line."""
+    start = _COLLEGE_START_RE.search(line)
+    if not start:
+        return line
+    before = line[: start.start()].strip()
+    rest = line[start.end():]
+    end = _COLLEGE_END_RE.search(rest) or _COLLEGE_ENG_RE.search(rest)
+    tail = rest[end.end():] if end else ""
+    tail = tail.strip(" \t,.;:-–)]")
+    parts = [p for p in (before, COLLEGE_HEADER, tail) if p]
+    return "\n".join(parts)
+
+
+def _site_default_wing() -> str:
+    """Default wing from Settings (falls back to FCC&EW)."""
+    try:
+        from .models import ArchiveSettings
+
+        cfg = ArchiveSettings.objects.filter(pk=1).only("default_wing").first()
+        if cfg and (cfg.default_wing or "").strip():
+            return cfg.default_wing.strip()
+    except Exception:  # noqa: BLE001 - DB not ready (e.g. during migrations)
+        pass
+    return FCC_EW_WING
+
+
+def _course_line_after_header(text: str) -> str:
+    """The course is normally printed on the line right after the college name."""
+    lines = [ln.strip() for ln in (text or "").splitlines() if ln.strip()]
+    for i, ln in enumerate(lines):
+        if ln.upper().startswith("MILITARY COLLEGE OF TELECOMMUNICATION"):
+            for nxt in lines[i + 1 : i + 3]:
+                low = nxt.lower()
+                if low.startswith(("faculty", "sitting", "standing", "mcte")) or re.match(
+                    r"^\(?\d{1,2}\s*(?:to|-|–)", low
+                ):
+                    continue
+                if re.match(r"^(?:lt|col|maj|capt|brig|gen|sub|nb|hav)\b", low):
+                    break
+                return nxt
+            break
+    return ""
+
+
+def _clean_course_line(line: str) -> str:
+    """'SIGS (RC) 73 COURSE (13 TO 26 FEB 2026)' -> 'SIGS (RC) 73 COURSE'."""
+    cleaned = re.sub(
+        r"\(?\s*\d{1,2}\s*(?:TO|-|–)\s*\d{1,2}\s*(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\.?\s*(?:19|20)?\d{2,4}\s*\)?",
+        "",
+        line,
+        flags=re.IGNORECASE,
+    )
+    cleaned = re.sub(r"\s+", " ", cleaned).strip(" ,.;:-–(")
+    return cleaned if 2 <= len(cleaned) <= 70 else ""
+
+
 def _clean_mcte_ocr_text(raw_text: str) -> str:
     """
     Baseline cleaner for MCTE plaque OCR artifacts (college header,
@@ -412,9 +520,8 @@ def _clean_mcte_ocr_text(raw_text: str) -> str:
     txt = (raw_text or "").strip().replace("\uff08", "(").replace("\uff09", ")")
     if not txt:
         return ""
+    txt = "\n".join(_split_college_header(ln) for ln in txt.splitlines())
     replacements = [
-        (r"(?i)\b(?:tt|t|m)?[il1]{1,2}t[il1a]*ry\s*c[o0]llege\s*[o0]f\s*telec[o0]m[^\n]*", "MILITARY COLLEGE OF TELECOMMUNICATION ENGINEERING, MHOW (MP)"),
-        (r"(?i)military\s*college\s*of\s*telecommunication\s*engineering[.,\s]*mhow[^\n]*", "MILITARY COLLEGE OF TELECOMMUNICATION ENGINEERING, MHOW (MP)"),
         (r"(?i)faculty\s*of\s*c[o0c]mbat\s*[\n ]*c[o0g]mmunicat[il1]on[^\n]*[\n ]*(?:&?\s*[\n ]*elect[^\n]*warfare[^\n]*|warfare\??[^\n]*)", "FACULTY OF COMBAT COMMUNICATION & ELECTRONIC WARFARE (FCC&EW)"),
         (r"(?i)joint\s*communication\s*procedure", "JOINT COMMUNICATION PROCEDURE"),
         (r"(?i)(SIGS)\s*\((RC|CC)\)", r"\1 (\2)"),
@@ -431,6 +538,8 @@ def _clean_mcte_ocr_text(raw_text: str) -> str:
         (r"(?i)\b(Sitting|Standing)(Row)([12])?\s*:", lambda m: f"{m.group(1)} {m.group(2)}{(' ' + m.group(3)) if m.group(3) else ''}: "),
         (r"(?i)\b(Sitting|Standing):", r"\1: "),
         (r"(?im)^(?:of|sltt[il1]n\w*|sttt[il1]ng?)\s*$", "Sitting:"),
+        (r"(?im)^\s*s[il1|]tt[il1|]ng\s*[:;.]?\s*", "Sitting: "),
+        (r"(?<![A-Za-z])Co[1Il|](?=\s+[A-Z])", "Col"),
         (r"(?im)^stand[il1]n\b(?=\s)", "Standing "),
         (r"\b(Lt\.?\s*Col|Maj\.?\s*Gen|Brig|Col|Maj|Capt|Lt|Prof|Dr)(\.?)(?=[A-Z][a-z])", r"\1\2 "),
         (r"(?i)\bLtCol\b", "Lt Col"),
@@ -459,7 +568,8 @@ def _build_llm_prompt(
     field_configs: Optional[List[Dict[str, Any]]] = None,
 ) -> str:
     tg = tag_groups_options or {}
-    wings = tg.get("wing") or ["Signal Wing", "Faculty of Telecom", "Parade Ground", "Combat Wing"]
+    default_wing = _site_default_wing()
+    wings = tg.get("wing") or [FCC_EW_WING, "Signal Wing", "Faculty of Telecom", "Parade Ground", "Combat Wing"]
     faculties = tg.get("faculty") or ["Faculty of Telecom", "Signal Wing", "Combat Wing"]
     appointments = tg.get("appointment") or ["Commandant", "Chief Instructor", "Directing Staff", "Professor", "Instructor", "Course Senior", "Officer Trainee"]
     roles = tg.get("person_role") or ["Staff", "Student"]
@@ -493,17 +603,30 @@ def _build_llm_prompt(
         "- DEFAULT ROLE RULE (CRITICAL): ALL names WITHOUT any explicitly written appointment MUST have `\"appointment\": \"\"` and `\"role\": \"Student\"` — EVEN IF they are in `sittingRow`. "
         "Assign `\"role\": \"Staff\"` ONLY when an explicit Staff appointment (Commandant, Comdt, Dy Comdt, OC, Cdr, Chief Instructor, CI, DS, Directing Staff, Instructor, Prof, Faculty) is explicitly given for that person.\n"
         "- Never copy or invent `courseName`, `batchNumber`, or batch tags from `Known Tags` if they do not appear in Raw OCR Text or Filename.\n"
+        "\nCOURSE & WING (READ THE TOP OF THE PLAQUE):\n"
+        "- The college name is printed first, at the very top. The COURSE is normally written immediately AFTER the college name "
+        "(on the same line or the next line), shaped like `<COURSE NAME> <NUMBER> COURSE (<DD> TO <DD> <MON> <YYYY>)`.\n"
+        "- Put the full course text WITHOUT the date range in `courseDesignation` (`<COURSE NAME> <NUMBER> COURSE`), the course name WITHOUT its number in "
+        "`courseName` (`<COURSE NAME>`), and the number in `batchNumber` (`<NUMBER>`). Use the dates in brackets for `captureDate`, `captureMonth` and `year`.\n"
+        "- BATCH NUMBER RULE (CRITICAL): if the course text contains a NUMBER, with or without a SUFFIX, that number WITH its suffix is the "
+        "`batchNumber` — never part of `courseName`. Suffixes are ordinals (`st`, `nd`, `rd`, `th`) and/or a letter (`A`, `B`, `-B`). "
+        "The number may come after the course name (`<COURSE NAME> <NUMBER><SUFFIX> COURSE`) or before it (`<NUMBER><SUFFIX> <COURSE NAME> COURSE`). "
+        "Write the batch exactly as printed with the suffix kept: `<NUMBER>th`, `<NUMBER>nd`, `<NUMBER>A`, `<NUMBER>-B`; `courseName` keeps only the words "
+        "(drop the word COURSE). A 4-digit year inside the date brackets is NEVER a batch number.\n"
+        "- If the course, number or dates are NOT in the Raw OCR Text, leave those fields empty. Never take them from these instructions.\n"
+        "- The faculty/wing is usually printed below the course line (`FACULTY OF <NAME>`). Put it in `wing` using the matching "
+        f"value from Available Wings. If no faculty or wing is printed, use the default wing `{default_wing}`.\n"
         "- Do NOT list college, faculty, or course headers as people.\n"
         "Example name-row split:\n"
         "Input:\n"
-        "Sitting: Col A B Verma (OC, Sr Wg) Lt Col C D Rao Maj E F Singh\n"
-        "Standing Row 1: Lt G H Nair Lt J K Patel\n"
+        "Sitting: Col A B Maple (OC, Sr Wg) Lt Col C D Lark Maj E F Tango\n"
+        "Standing Row 1: Lt G H Nimbus Lt J K Pine\n"
         "Output:\n"
-        'sittingRow: [{"rank": "Col", "name": "Col A B Verma", "role": "Staff", "appointment": "OC, Sr Wg"}, '
-        '{"rank": "Lt Col", "name": "Lt Col C D Rao", "role": "Student", "appointment": ""}, '
-        '{"rank": "Maj", "name": "Maj E F Singh", "role": "Student", "appointment": ""}]\n'
-        'standingRow1: [{"rank": "Lt", "name": "Lt G H Nair", "role": "Student", "appointment": ""}, '
-        '{"rank": "Lt", "name": "Lt J K Patel", "role": "Student", "appointment": ""}]\n\n'
+        'sittingRow: [{"rank": "Col", "name": "Col A B Maple", "role": "Staff", "appointment": "OC, Sr Wg"}, '
+        '{"rank": "Lt Col", "name": "Lt Col C D Lark", "role": "Student", "appointment": ""}, '
+        '{"rank": "Maj", "name": "Maj E F Tango", "role": "Student", "appointment": ""}]\n'
+        'standingRow1: [{"rank": "Lt", "name": "Lt G H Nimbus", "role": "Student", "appointment": ""}, '
+        '{"rank": "Lt", "name": "Lt J K Pine", "role": "Student", "appointment": ""}]\n\n'
         f"Available Categories: {json.dumps(categories)}\n"
         f"Available Wings: {json.dumps(wings)}\n"
         f"Available Faculties: {json.dumps(faculties)}\n"
@@ -523,6 +646,7 @@ def _build_llm_prompt(
         '  "category": "",\n'
         '  "wing": "",\n'
         '  "courseName": "",\n'
+        '  "courseDesignation": "",\n'
         '  "batchNumber": "",\n'
         '  "captureDate": "",\n'
         '  "year": 0,\n'
@@ -537,33 +661,47 @@ def _build_llm_prompt(
     )
 
 
+def _ollama_generate_json(
+    base_url: str,
+    model_name: str,
+    prompt: str,
+    *,
+    num_predict: int = 1200,
+    timeout: int = 90,
+) -> Optional[Dict[str, Any]]:
+    """Call local Ollama `/api/generate` with JSON output and thinking disabled."""
+    url = f"{base_url.rstrip('/')}/api/generate"
+    base_payload: Dict[str, Any] = {
+        "model": model_name,
+        "prompt": prompt,
+        "stream": False,
+        "format": "json",
+        "options": {"temperature": 0.1, "num_predict": num_predict},
+    }
+    gen_resp = _local_http_json(url, payload={**base_payload, "think": False}, timeout=timeout)
+    if gen_resp is None:
+        # Fallback for older Ollama servers or models that reject the `think` parameter.
+        gen_resp = _local_http_json(url, payload=base_payload, timeout=timeout)
+    if not gen_resp:
+        return None
+    return _extract_json_block(str(gen_resp.get("response", "")))
+
+
 def _query_local_ollama(
-    prompt: str, configured_text_model: str = ""
+    prompt: str, configured_text_model: str = "", num_predict: int = 1200
 ) -> Tuple[Optional[Dict[str, Any]], str]:
-    tags_resp = _local_http_json("http://127.0.0.1:11434/api/tags", timeout=2)
+    base_url = f"http://{os.environ.get('OLLAMA_HOST', '127.0.0.1:11434').strip().removeprefix('http://').removeprefix('https://').rstrip('/')}"
+    tags_resp = _local_http_json(f"{base_url}/api/tags", timeout=2)
     if not tags_resp or not isinstance(tags_resp.get("models"), list):
         return None, ""
     for model_name in _pick_ollama_candidates(tags_resp["models"], configured_hint=configured_text_model):
-        gen_resp = _local_http_json(
-            "http://127.0.0.1:11434/api/generate",
-            payload={
-                "model": model_name,
-                "prompt": prompt,
-                "stream": False,
-                "format": "json",
-                "options": {"temperature": 0.1, "num_predict": 1200},
-            },
-            timeout=90,
-        )
-        if not gen_resp:
-            continue
-        parsed = _extract_json_block(str(gen_resp.get("response", "")))
+        parsed = _ollama_generate_json(base_url, model_name, prompt, num_predict=num_predict, timeout=90)
         if parsed is not None:
             return parsed, f"Ollama Local LLM ({model_name})"
     return None, ""
 
 
-def _query_local_lmstudio(prompt: str) -> Tuple[Optional[Dict[str, Any]], str]:
+def _query_local_lmstudio(prompt: str, max_tokens: int = 512) -> Tuple[Optional[Dict[str, Any]], str]:
     models_resp = _local_http_json("http://127.0.0.1:1234/v1/models", timeout=2)
     if not models_resp or not isinstance(models_resp.get("data"), list) or not models_resp["data"]:
         return None, ""
@@ -577,7 +715,7 @@ def _query_local_lmstudio(prompt: str) -> Tuple[Optional[Dict[str, Any]], str]:
                 {"role": "user", "content": prompt},
             ],
             "temperature": 0.1,
-            "max_tokens": 512,
+            "max_tokens": max_tokens,
         },
         timeout=90,
     )
@@ -666,7 +804,7 @@ def _split_chunk_on_rank_boundaries(chunk: str) -> List[str]:
 
 
 def _split_ocr_names(text: str) -> List[str]:
-    # Preserve everything INSIDE parentheses e.g. "Col Preetal Parkhi (OC, Sr Wg)"
+    # Preserve everything INSIDE parentheses e.g. "Col Alpha Bravo (OC, Sr Wg)"
     paren_slots: List[str] = []
 
     def _stash_paren(m: re.Match[str]) -> str:
@@ -870,34 +1008,69 @@ def _parse_date_parts(combined: str, exif_hints: Dict[str, str]) -> Tuple[str, i
     return "", yr_val, mo_name
 
 
+# Batch = the course number together with any suffix: ordinal (48th, 2nd, 21st, 3rd) and/or a letter
+# (48A, 48-B). It may be printed after the course name ("SIGS 48TH COURSE") or before it ("48TH SIGS COURSE").
+_BATCH_TOKEN = r"\d{1,4}(?:\s?(?:ST|ND|RD|TH))?(?:\s?-?\s?[A-Z](?![A-Z]))?"
+_BATCH_TOKEN_RE = re.compile(rf"^(?:NO\.?\s*)?({_BATCH_TOKEN})$", re.IGNORECASE)
+
+
+def _normalize_batch(token: str) -> str:
+    """'48 TH' → '48th', '48 - b' → '48-B', '2ND' → '2nd'."""
+    t = re.sub(r"\s+", "", token or "").strip(" -")
+    m = re.match(r"^(\d{1,4})(st|nd|rd|th)?-?([A-Za-z])?$", t, re.IGNORECASE)
+    if not m:
+        return t
+    out = m.group(1) + (m.group(2) or "").lower()
+    if m.group(3):
+        out += ("-" if "-" in t else "") + m.group(3).upper()
+    return out
+
+
 def _detect_course_designation(text: str) -> str:
+    # <COURSE NAME> <NUMBER><SUFFIX> COURSE   e.g. "SIGS 48TH COURSE", "DE-48 COURSE", "SO 12A COURSE"
     m = re.search(
-        r"\b([A-Z][A-Z0-9./&() -]{1,60}?\s*[- ]?\d{1,4}\s*COURSE)\b",
+        rf"\b([A-Z][A-Z0-9./&()' -]{{1,60}}?\s*[- ]?{_BATCH_TOKEN}\s*COURSE)\b",
         text,
         re.IGNORECASE,
     )
-    if m:
-        cleaned = re.sub(r"\s+", " ", m.group(1)).strip().upper()
+    # <NUMBER><SUFFIX> <COURSE NAME> COURSE   e.g. "48TH SIGS COURSE", "2ND TES COURSE"
+    m_pre = re.search(
+        r"\b(\d{1,4}\s?(?:ST|ND|RD|TH)(?:\s?-?\s?[A-Z](?![A-Z]))?\s+[A-Z][A-Z./&()' -]{1,60}?\s*COURSE)\b",
+        text,
+        re.IGNORECASE,
+    )
+    hit = None
+    if m and m_pre:
+        hit = m if m.start() <= m_pre.start() else m_pre
+    else:
+        hit = m or m_pre
+    if hit:
+        cleaned = re.sub(r"\s+", " ", hit.group(1)).strip().upper()
         return re.sub(r"\s*-\s*", "-", cleaned)
     m2 = re.search(
-        r"\b((?:DE|YO|TES|M\.?Tech|OATS|SO|SC|TG|AE|RC)[- ]?\d{1,4}(?:\s*(?:Batch|Course))?)\b",
+        r"\b((?:DE|YO|TES|M\.?Tech|OATS|SO|SC|TG|AE|RC)\s*-?\s*\d{1,4}(?:\s?(?:st|nd|rd|th))?(?:\s*(?:Batch|Course))?)\b",
         text,
         re.IGNORECASE,
     )
-    return re.sub(r"\s+", " ", m2.group(1)).strip() if m2 else ""
+    if not m2:
+        return ""
+    return re.sub(r"\s*-\s*", "-", re.sub(r"\s+", " ", m2.group(1))).strip()
 
 
 def _split_course_and_batch(course_designation: str) -> Tuple[str, str]:
+    """'SIGS 48TH COURSE' → ('SIGS', '48th'); '48TH SIGS COURSE' → ('SIGS', '48th'); 'DE-48' → ('DE', '48')."""
     raw = re.sub(r"\s+", " ", (course_designation or "")).strip()
     if not raw:
         return "", ""
-    m = re.match(
-        r"^([A-Za-z][A-Za-z0-9./&() ]*?)[-\s]+(\d{1,4})\s*(?:COURSE|BATCH)?$",
-        raw,
-        re.IGNORECASE,
-    )
+    body = re.sub(r"\s*\b(?:COURSE|BATCH)\b\.?\s*$", "", raw, flags=re.IGNORECASE).strip(" -")
+    # number + suffix AFTER the name
+    m = re.match(rf"^([A-Za-z][A-Za-z0-9./&()' ]*?)[-\s]+(?:NO\.?\s*)?({_BATCH_TOKEN})$", body, re.IGNORECASE)
     if m:
-        return m.group(1).strip(" -"), m.group(2).strip()
+        return m.group(1).strip(" -"), _normalize_batch(m.group(2))
+    # number + suffix BEFORE the name
+    m = re.match(rf"^({_BATCH_TOKEN})[-\s]+([A-Za-z][A-Za-z0-9./&()' -]*)$", body, re.IGNORECASE)
+    if m and not re.fullmatch(r"\d{4}", m.group(1).strip()):
+        return m.group(2).strip(" -"), _normalize_batch(m.group(1))
     return raw, ""
 
 
@@ -926,7 +1099,7 @@ def _detect_faculty_or_wing(text: str) -> str:
     if fac_match:
         cleaned = re.sub(r"[^A-Za-z &/]", " ", fac_match.group(1))
         return re.sub(r"\s+", " ", cleaned).strip().title()
-    return "Signal Wing"
+    return _site_default_wing()
 
 
 def _deterministic_fallback(
@@ -940,7 +1113,12 @@ def _deterministic_fallback(
 
     capture_date, year_val, capture_month = _parse_date_parts(combined, exif_hints)
 
-    course_designation = _detect_course_designation(combined)
+    header_course = _course_line_after_header(ocr_text)
+    course_designation = (
+        (_detect_course_designation(header_course) if header_course else "")
+        or _detect_course_designation(combined)
+        or (_clean_course_line(header_course) if header_course else "")
+    )
     course_name, batch_number = _split_course_and_batch(course_designation)
 
     acc_match = re.search(r"\b(MCTE[- ]\d{4}[- ]\d{2,4})\b", combined, re.IGNORECASE)
@@ -950,7 +1128,7 @@ def _deterministic_fallback(
         code_slug = re.sub(r"[^A-Z0-9]+", "", course_designation)[:10]
         accession_id = f"MCTE-{year_val}-{code_slug}"
     else:
-        accession_id = f"MCTE-{year_val}-OCR1"
+        accession_id = f"MCTE-{year_val}-0001"
 
     wing = _detect_faculty_or_wing(combined)
 
@@ -1172,10 +1350,15 @@ def _normalize_fields(
 ) -> Dict[str, Any]:
     tg = tag_groups_options or {}
     valid_wings = set(tg.get("wing") or []) | set(tg.get("faculty") or [])
-    fb_wing = str(fallback.get("wing") or "Signal Wing").strip()
+    fb_wing = str(fallback.get("wing") or _site_default_wing()).strip()
     raw_wing = str(raw.get("wing") or "").strip()
+    src_mentions_wing = bool(
+        re.search(r"(?i)faculty|wing|fcc|\bfot\b|foce|foit|parade|telecom\b|warfare|guard of honour", source_text or "")
+    ) if source_text else True
     # Prefer specific detected Faculty (e.g. FCC&EW) if LLM returned only generic wing
-    if fb_wing.startswith("Faculty of ") and raw_wing in ("", "Signal Wing", "Combat Wing"):
+    if not src_mentions_wing:
+        wing = fb_wing  # nothing printed about the wing: use the default, not an LLM guess
+    elif fb_wing.startswith("Faculty of ") and raw_wing in ("", "Signal Wing", "Combat Wing"):
         wing = fb_wing
     elif raw_wing in valid_wings:
         wing = raw_wing
@@ -1212,8 +1395,23 @@ def _normalize_fields(
             tag_items.append(fb_t)
     tags_str = ", ".join(dict.fromkeys(tag_items))
 
+    src_low = (source_text or "").lower()
+
+    def _in_source(val: Any) -> bool:
+        """LLM values for course/date must be visible in the OCR text or filename."""
+        if not src_compact:
+            return True
+        compact = re.sub(r"[^a-z0-9]", "", str(val or "").lower())
+        return bool(compact) and compact in src_compact
+
     try:
-        year_val = int(raw.get("year") or fallback["year"])
+        raw_year = int(raw.get("year") or 0)
+    except Exception:
+        raw_year = 0
+    if raw_year and src_compact and str(raw_year) not in src_compact and raw_year != int(fallback["year"]):
+        raw_year = 0
+    try:
+        year_val = int(raw_year or fallback["year"])
     except Exception:
         year_val = int(fallback["year"])
 
@@ -1265,10 +1463,17 @@ def _normalize_fields(
         if raw_batch and re.sub(r"[^a-z0-9]", "", raw_batch.lower()) not in src_compact:
             raw_batch = ""
 
+    if raw_course and not raw_batch:
+        # The LLM left the number in the course name ("SIGS 48th") — the number+suffix is the batch.
+        split_name, split_batch = _split_course_and_batch(raw_course)
+        if split_batch:
+            raw_course, raw_batch = split_name, split_batch
+    if raw_batch:
+        raw_batch = _normalize_batch(re.sub(r"(?i)^(?:batch|no\.?)\s*", "", raw_batch))
     course_name = str(fallback.get("courseName") or raw_course or "").strip()
     batch_num = str(fallback.get("batchNumber") or raw_batch or "").strip()
     raw_desig = str(raw.get("courseDesignation") or "").strip()
-    if src_compact and raw_desig and _is_hallucinated_course_tag(raw_desig):
+    if src_compact and raw_desig and (_is_hallucinated_course_tag(raw_desig) or not _in_source(raw_desig)):
         raw_desig = ""
     course_val = str(
         fallback.get("courseDesignation")
@@ -1280,8 +1485,16 @@ def _normalize_fields(
         course_name = course_name or sp_c
         batch_num = batch_num or sp_b
 
-    date_val = str(fallback.get("captureDate") or raw.get("captureDate") or "").strip()
-    month_val = str(fallback.get("captureMonth") or raw.get("captureMonth") or "").strip()
+    raw_date = str(raw.get("captureDate") or "").strip()
+    if raw_date and src_compact:
+        y_m = re.search(r"(19|20)\d{2}", raw_date)
+        if not y_m or y_m.group(0) not in src_compact:
+            raw_date = ""
+    raw_month = str(raw.get("captureMonth") or "").strip()
+    if raw_month and src_low and raw_month[:3].lower() not in src_low:
+        raw_month = ""
+    date_val = str(fallback.get("captureDate") or raw_date or "").strip()
+    month_val = str(fallback.get("captureMonth") or raw_month or "").strip()
     if date_val:
         iso_d, parsed_y, parsed_m = _parse_date_parts(date_val, {})
         if iso_d:
@@ -1341,6 +1554,261 @@ def _normalize_fields(
     }
 
 
+# ---------------------------------------------------------------------------
+# Pass 1: understand the plaque in context, then correct names & structure
+# ---------------------------------------------------------------------------
+
+_NAME_WORD_RE = re.compile(r"[A-Za-z]{2,}")
+_RANK_WORDS = {
+    "maj", "gen", "lt", "col", "brig", "capt", "sub", "nb", "hav", "nk", "sep", "sepoy", "sigmn", "wg", "cdr",
+    "sqn", "ldr", "flt", "gp", "air", "cmde", "prof", "dr", "shri", "mr", "mrs", "ms", "rfn", "gnr", "spr", "swr", "ptr",
+}
+
+
+def _known_archive_people(limit: int = 250) -> List[str]:
+    """Most frequent person names already catalogued in named rolls (helps correct OCR misreads)."""
+    try:
+        from collections import Counter
+
+        from .models import MediaResource
+
+        counts: Counter = Counter()
+        for roll in MediaResource.objects.exclude(status="trash").values_list("named_roll", flat=True)[:3000]:
+            if not isinstance(roll, dict):
+                continue
+            for key in ("sitting", "standing1", "standing2"):
+                for cell in roll.get(key) or []:
+                    name = str((cell or {}).get("name") or "").strip() if isinstance(cell, dict) else ""
+                    if 3 <= len(name) <= 80:
+                        counts[name] += 1
+        return [n for n, _ in counts.most_common(limit)]
+    except Exception:  # noqa: BLE001 - DB unavailable: correction still works without hints
+        return []
+
+
+def _build_context_correction_prompt(
+    ocr_text: str,
+    filename: str,
+    known_people: List[str],
+    tag_groups_options: Optional[Dict[str, List[str]]] = None,
+) -> str:
+    tg = tag_groups_options or {}
+    faculties = sorted(set((tg.get("wing") or []) + (tg.get("faculty") or []))) or [FCC_EW_WING]
+    appointments = tg.get("appointment") or ["Commandant", "Chief Instructor", "Directing Staff", "Instructor", "OC", "Course Senior"]
+    known_block = (
+        "People already catalogued in this archive (use ONLY to fix a clearly misread name; never add them if absent):\n"
+        + "\n".join(f"- {n}" for n in known_people[:250])
+        + "\n"
+        if known_people
+        else ""
+    )
+    return (
+        "You are proof-reading OCR text taken from a group photograph plaque of the Military College of Telecommunication "
+        "Engineering (MCTE), Mhow (MP).\n\n"
+        "STEP 1 — UNDERSTAND THE CONTEXT. A plaque is laid out top to bottom as:\n"
+        "  1. College name.\n"
+        "  2. Course, usually right after the college name, shaped like `<COURSE NAME> <NUMBER> COURSE (<DD> TO <DD> <MON> <YYYY>)`.\n"
+        "  3. Faculty / wing, shaped like `FACULTY OF <NAME>`.\n"
+        "  4. Rows of people from the front: `Sitting`, then `Standing Row 1`, `Standing Row 2` (left to right). Each person = "
+        "military rank + name, sometimes followed by an appointment in brackets, e.g. `Col <name> (OC, Sr Wg)`.\n"
+        "OCR often garbles this: wrong letters (0/O, 1/l/I, rn/m, cl/d, vv/w), joined or split words, missing commas between "
+        "people, row labels misread (`Sltting`, `of` on its own line = Sitting, `1ST RoW` = Standing Row 1), and lines out of order.\n\n"
+        "STEP 2 — CORRECT. Rewrite the text as clean structured lines:\n"
+        "  <college>\\n<course with dates>\\n<faculty>\\nSitting: <person>, <person>, ...\\nStanding Row 1: ...\\nStanding Row 2: ...\n"
+        "RULES:\n"
+        "- Fix ranks to standard forms (Lt Col, Maj Gen, Brig, Col, Maj, Capt, Lt, Sub Maj, Nb Sub, Hav, Nk, Sigmn, Wg Cdr, Sqn Ldr, Flt Lt).\n"
+        "- Fix a name ONLY when the OCR letters clearly support it (character-level fixes, spacing, capitalisation, or an "
+        "obvious match to a catalogued person). If unsure, keep the OCR spelling.\n"
+        "- NEVER invent, add, drop, merge or reorder people. Keep every person from the OCR, in the same row and order. "
+        "Split two people that OCR joined together (a new rank word starts a new person).\n"
+        "- Keep appointments only when printed; standardise them (e.g. `OC, Sr Wg`, `Dy Comdt`, `CI`, `DS`).\n"
+        "- Do not list the college, course or faculty as people.\n"
+        "- Only output lines whose content is present in the OCR TEXT. If the OCR has no college, course or faculty line, leave it out. "
+        "Never copy anything from these instructions into the output.\n"
+        f"Known faculties / wings: {json.dumps(faculties)}\n"
+        f"Known appointments: {json.dumps(appointments)}\n"
+        f"{known_block}"
+        f"Filename: {filename or 'uploaded_photo'}\n"
+        f"OCR TEXT:\n\"\"\"\n{ocr_text}\n\"\"\"\n\n"
+        "Return ONLY valid JSON:\n"
+        "{\n"
+        '  "context": "one sentence: what this plaque shows (course, faculty, dates, how many rows/people)",\n'
+        '  "correctedText": "the clean structured lines described above",\n'
+        '  "corrections": [{"from": "OCR text", "to": "corrected text", "reason": "max 6 words"}]\n'
+        "}\n"
+        "List at most 25 corrections. Keep `context` under 30 words.\n"
+    )
+
+
+def _name_words(text: str) -> List[str]:
+    return [w.lower() for w in _NAME_WORD_RE.findall(text or "") if w.lower() not in _RANK_WORDS]
+
+
+def _unsupported_names(
+    raw_ocr: str, corrected_rows: Dict[str, Any], known_people: List[str]
+) -> List[Tuple[str, int, str]]:
+    """(row, index, name) for corrected names whose letters are not backed by the OCR text
+    or by a catalogued person, i.e. names the LLM probably invented."""
+    from difflib import get_close_matches
+
+    raw_words = set(_name_words(raw_ocr))
+    known_words = set(w for n in known_people for w in _name_words(n))
+    pool = list(raw_words | known_words)
+    out: List[Tuple[str, int, str]] = []
+    for key in ("sittingRow", "standingRow1", "standingRow2"):
+        for idx, name in enumerate(corrected_rows.get(key) or []):
+            base = re.sub(r"\([^)]*\)", "", str(name))
+            words = [w for w in _name_words(base) if len(w) >= 3]
+            missing = [
+                w for w in words
+                if w not in raw_words and w not in known_words and not get_close_matches(w, pool, n=1, cutoff=0.72)
+            ]
+            if missing:
+                out.append((key, idx, str(name)))
+    return out
+
+
+_ROW_LABELS = (("sittingRow", "Sitting"), ("standingRow1", "Standing Row 1"), ("standingRow2", "Standing Row 2"))
+
+
+def _rebuild_structured_text(header_source: str, rows: Dict[str, List[str]]) -> str:
+    header = [
+        ln for ln in (header_source or "").splitlines()
+        if ln.strip() and not re.match(r"(?i)^\s*(sitting|standing)\b", ln)
+    ]
+    body = [f"{label}: {', '.join(rows.get(key) or [])}" for key, label in _ROW_LABELS if rows.get(key)]
+    return "\n".join(header + body)
+
+
+def _context_correct_ocr(
+    cleaned_ocr: str,
+    filename: str,
+    exif_hints: Dict[str, str],
+    cat_list: List[str],
+    tag_groups_options: Optional[Dict[str, List[str]]],
+    configured_text_model: str,
+) -> Dict[str, Any]:
+    """Pass 1. Returns {'text', 'context', 'corrections', 'source', 'applied', 'note'}."""
+    result: Dict[str, Any] = {"text": cleaned_ocr, "context": "", "corrections": [], "source": "", "applied": False, "note": ""}
+    if len(re.sub(r"\s+", "", cleaned_ocr or "")) < 20:
+        result["note"] = "Too little text for context correction."
+        return result
+    known_people = _known_archive_people()
+    prompt = _build_context_correction_prompt(cleaned_ocr, filename, known_people, tag_groups_options)
+    data, source = _query_local_ollama(prompt, configured_text_model=configured_text_model, num_predict=2000)
+    if data is None:
+        data, source = _query_local_lmstudio(prompt, max_tokens=2000)
+    if not isinstance(data, dict):
+        result["note"] = "Context correction skipped: no local LLM answered with valid JSON."
+        return result
+    result["source"] = source
+    result["context"] = str(data.get("context") or "").strip()[:400]
+    corrections = data.get("corrections") if isinstance(data.get("corrections"), list) else []
+    result["corrections"] = [
+        {"from": str(c.get("from", ""))[:120], "to": str(c.get("to", ""))[:120], "reason": str(c.get("reason", ""))[:120]}
+        for c in corrections[:60]
+        if isinstance(c, dict) and str(c.get("from", "")).strip() != str(c.get("to", "")).strip()
+    ]
+    corrected = str(data.get("correctedText") or "").strip()
+    if len(corrected) < max(20, len(cleaned_ocr) // 3):
+        result["note"] = "Correction rejected: the corrected text was too short."
+        return result
+    candidate = _clean_mcte_ocr_text(corrected)
+    # Header lines (college / course / faculty / dates) must match something the OCR actually read
+    from difflib import SequenceMatcher
+
+    raw_lines = [re.sub(r"[^a-z0-9]", "", ln.lower()) for ln in cleaned_ocr.splitlines() if ln.strip()]
+    raw_compact = "".join(raw_lines)
+    kept, dropped = [], []
+    for ln in candidate.splitlines():
+        if re.match(r"(?i)^\s*(sitting|standing)\b", ln):
+            kept.append(ln)
+            continue
+        comp = re.sub(r"[^a-z0-9]", "", ln.lower())
+        best = max((SequenceMatcher(None, comp, r).ratio() for r in raw_lines), default=0.0)
+        if comp and (comp in raw_compact or best >= 0.6):
+            kept.append(ln)
+        else:
+            dropped.append(ln.strip())
+    candidate = "\n".join(kept)
+    if dropped:
+        result["note"] = "Ignored lines the OCR did not contain: " + "; ".join(dropped[:3])
+    before = _deterministic_fallback(cleaned_ocr, filename, exif_hints, cat_list)
+    after = _deterministic_fallback(candidate, filename, exif_hints, cat_list)
+    count = lambda fb: sum(len(fb.get(k) or []) for k in ("sittingRow", "standingRow1", "standingRow2"))  # noqa: E731
+    if count(after) < count(before):
+        result["note"] = f"Correction rejected: it dropped people ({count(before)} → {count(after)})."
+        return result
+    # Rows: the LLM may not invent rows that the plaque does not label
+    labelled_rows = len(re.findall(r"(?im)^\s*(?:sitting|standing)\b", cleaned_ocr))
+    after_rows = sum(1 for k, _ in _ROW_LABELS if after.get(k))
+    before_sizes = [len(before.get(k) or []) for k, _ in _ROW_LABELS]
+    if after_rows > max(labelled_rows, sum(1 for n in before_sizes if n)) and count(after) == count(before) and any(before_sizes):
+        flat = [n for k, _ in _ROW_LABELS for n in (after.get(k) or [])]
+        rows, pos = {}, 0
+        for (k, _), size in zip(_ROW_LABELS, before_sizes):
+            rows[k] = flat[pos : pos + size]
+            pos += size
+        candidate = _rebuild_structured_text(candidate, rows)
+        after = {**after, **rows}
+        result["corrections"] = [c for c in result["corrections"] if "Standing Row" not in c["to"] or "Standing Row" in c["from"]]
+        result["note"] = (result["note"] + " " if result["note"] else "") + "Kept the row layout printed on the plaque (the LLM tried to add a row)."
+
+    unsupported = _unsupported_names(cleaned_ocr, after, known_people)
+    if unsupported:
+        # 1) If the LLM reported the change, restore its "from" text when that text really is in the OCR
+        ocr_flat = re.sub(r"\s+", " ", cleaned_ocr)
+        rows = {k: list(after.get(k) or []) for k, _ in _ROW_LABELS}
+        remaining = []
+        for key, idx, name in unsupported:
+            fix = next(
+                (
+                    c for c in result["corrections"]
+                    if c["to"].strip() and c["to"].strip() in name and re.sub(r"\s+", " ", c["from"].strip()) in ocr_flat
+                ),
+                None,
+            )
+            if fix:
+                rows[key][idx] = name.replace(fix["to"].strip(), fix["from"].strip())
+                result["corrections"] = [c for c in result["corrections"] if c is not fix]
+            else:
+                remaining.append((key, idx, name))
+        if len(remaining) < len(unsupported):
+            restored = len(unsupported) - len(remaining)
+            candidate = _rebuild_structured_text(candidate, rows)
+            after = {**after, **rows}
+            result["note"] = (result["note"] + " " if result["note"] else "") + f"Kept the OCR spelling for {restored} name(s) the LLM could not justify."
+        unsupported = remaining
+    if unsupported:
+        rows_line_up = all(
+            len(after.get(k) or []) == len(before.get(k) or []) for k, _ in _ROW_LABELS
+        )
+        if not rows_line_up:
+            result["note"] = "Correction rejected: names not supported by the OCR text: " + ", ".join(n for _, _, n in unsupported[:5])
+            return result
+        # Same people per row: keep the OCR spelling for just the doubtful names
+        rows = {k: list(after.get(k) or []) for k, _ in _ROW_LABELS}
+        for key, idx, name in unsupported:
+            original = (before.get(key) or [])[idx]
+            rows[key][idx] = original
+            result["corrections"] = [c for c in result["corrections"] if c["to"].strip() not in name]
+        candidate = _rebuild_structured_text(candidate, rows)
+        result["note"] = (result["note"] + " " if result["note"] else "") + (
+            f"Kept the OCR spelling for {len(unsupported)} name(s) the LLM could not justify: "
+            + ", ".join(n for _, _, n in unsupported[:5])
+        )
+    final_flat = re.sub(r"\s+", " ", candidate)
+    result["corrections"] = [
+        {**c, "from": re.sub(r"\s+", " ", c["from"]).strip(), "to": re.sub(r"\s+", " ", c["to"]).strip()}
+        for c in result["corrections"]
+        if re.sub(r"\s+", " ", c["to"]).strip() and re.sub(r"\s+", " ", c["to"]).strip() in final_flat
+        and not re.match(r"(?i)^(sitting|standing)", re.sub(r"\s+", " ", c["to"]).strip())
+    ]
+    result["text"] = candidate
+    result["applied"] = True
+    return result
+
+
 def analyze_photo_offline(
     image_url: str,
     filename: str = "",
@@ -1378,6 +1846,12 @@ def analyze_photo_offline(
                 pass
 
     cleaned_ocr = _clean_mcte_ocr_text(ocr_text)
+    context_pass = _context_correct_ocr(
+        cleaned_ocr, filename, exif_hints, cat_list, tag_groups_options, configured_text_model
+    )
+    pre_context_ocr = cleaned_ocr
+    if context_pass["applied"]:
+        cleaned_ocr = context_pass["text"]
     fallback_fields = _deterministic_fallback(cleaned_ocr, filename, exif_hints, cat_list)
     prompt = _build_llm_prompt(
         cleaned_ocr,
@@ -1425,7 +1899,7 @@ def analyze_photo_offline(
         fallback_fields,
         cat_list,
         tag_groups_options=tag_groups_options,
-        source_text=f"{cleaned_ocr}\n{final_ocr_text}\n{filename}",
+        source_text=f"{pre_context_ocr}\n{cleaned_ocr}\n{final_ocr_text}\n{filename}",
     )
     college_name = str(llm_data.get("collegeName") or "").strip() if isinstance(llm_data, dict) else ""
     if not college_name and "military college of telecommunication engineering" in final_ocr_text.lower():
@@ -1438,6 +1912,13 @@ def analyze_photo_offline(
         "rawOcrText": ocr_text,
         "ocrEngine": ocr_engine,
         "llmSource": llm_source,
+        "contextCorrection": {
+            "applied": context_pass["applied"],
+            "context": context_pass["context"],
+            "corrections": context_pass["corrections"] if context_pass["applied"] else [],
+            "source": context_pass["source"],
+            "note": context_pass["note"],
+        },
         "exifHints": exif_hints,
         "fields": fields,
     }

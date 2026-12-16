@@ -11,8 +11,8 @@ const COURSE_CATEGORIES = new Set([
 ]);
 
 const SECTION_STATE = {
-  courses: { index: 0, autoplay: true, progress: 0, step: 2.0 },
-  events: { index: 0, autoplay: true, progress: 0, step: 1.75 },
+  courses: { index: 0, autoplay: true, progress: 0, step: 2.0, zoom: 1 },
+  events: { index: 0, autoplay: true, progress: 0, step: 1.75, zoom: 1 },
 };
 
 function toggleKioskRail(forceCollapse) {
@@ -78,6 +78,65 @@ function isCoursePhoto(photo) {
   return lowerCat.includes('course') || lowerCat.includes('lab');
 }
 
+// ---- Publish workflow: public views only ever see Published items ----
+function isPublishedItem(item) {
+  return !item || !item.status || item.status === 'published';
+}
+
+function splitPublishedContent() {
+  const allP = Array.isArray(STATE.allPhotos) ? STATE.allPhotos : (STATE.photos || []);
+  const allD = Array.isArray(STATE.allDocuments) ? STATE.allDocuments : (STATE.documents || []);
+  STATE.allPhotos = allP;
+  STATE.allDocuments = allD;
+  STATE.photos = allP.filter(isPublishedItem);
+  STATE.documents = allD.filter(isPublishedItem);
+}
+
+function findPhotoById(photoId) {
+  return (STATE.allPhotos || STATE.photos || []).find((p) => p.id === photoId) || null;
+}
+
+function findDocById(docId) {
+  return (STATE.allDocuments || STATE.documents || []).find((d) => d.id === docId) || null;
+}
+
+// ---- "Show When" field rules (MetadataFieldConfig.appliesToTypes) ----
+function fieldAppliesTo(cfg, contentType) {
+  const types = (cfg && cfg.appliesToTypes) || ['*'];
+  return !types.length || types.includes('*') || !contentType || types.includes(contentType);
+}
+
+function currentUploadContentType() {
+  return selectedUploadMode === 'event' ? 'event_photo' : 'course_photo';
+}
+
+function contentTypeForPrefix(prefix) {
+  if (String(prefix).startsWith('doc')) return 'document';
+  if (prefix === 'edit') {
+    const cat = document.getElementById('edit-category')?.value || '';
+    return isCoursePhoto({ category: cat }) ? 'course_photo' : 'event_photo';
+  }
+  return currentUploadContentType();
+}
+
+function personFieldsApply(contentType) {
+  return (STATE.fieldConfigs || []).some(
+    (f) => f.scope === 'person_cell' && f.visible && fieldAppliesTo(f, contentType)
+  );
+}
+
+const FCC_EW_WING = 'Faculty of Combat Communication & Electronic Warfare (FCC&EW)';
+function getDefaultWing() {
+  return ((STATE.settings || {}).defaultWing || '').trim() || FCC_EW_WING;
+}
+
+function getPerPage(screen) {
+  const user = STATE.currentUser;
+  const own = user && user.screenOptions && user.screenOptions[screen];
+  if (own && Number(own.perPage)) return Number(own.perPage);
+  return Number((STATE.settings || {}).itemsPerPage) || 24;
+}
+
 function getSectionPhotos(section) {
   const all = STATE.photos || [];
   if (section === 'courses') {
@@ -97,6 +156,7 @@ function closeLoginModal() {
 
 function applyBootstrap(newBootstrap) {
   STATE = newBootstrap;
+  splitPublishedContent();
   ['courses', 'events'].forEach((sec) => {
     const len = getSectionPhotos(sec).length;
     if (SECTION_STATE[sec].index >= len) SECTION_STATE[sec].index = 0;
@@ -129,6 +189,13 @@ function applyBootstrap(newBootstrap) {
   document.getElementById('nav-ai').style.display = isAuth ? 'flex' : 'none';
   document.getElementById('nav-schema').style.display = isAdmin ? 'flex' : 'none';
   document.getElementById('nav-users').style.display = isAdmin ? 'flex' : 'none';
+  const navEnhance = document.getElementById('nav-enhance');
+  if (navEnhance) navEnhance.style.display = isAdmin ? 'flex' : 'none';
+  const navSettings = document.getElementById('nav-settings');
+  if (navSettings) navSettings.style.display = isAdmin ? 'flex' : 'none';
+  document.querySelectorAll('.admin-only-btn').forEach((el) => {
+    el.style.display = isAdmin ? 'inline-flex' : 'none';
+  });
   document.getElementById('rail-djadmin-btn').style.display = isAuth ? 'flex' : 'none';
   document.getElementById('rail-login-btn').style.display = isAuth ? 'none' : 'flex';
   document.getElementById('rail-logout-btn').style.display = isAuth ? 'flex' : 'none';
@@ -165,6 +232,8 @@ function applyBootstrap(newBootstrap) {
   renderSchemaPanel();
   renderUsersList();
   renderAiGatewayPanel();
+  if (typeof renderEnhancePanel === 'function') renderEnhancePanel();
+  if (typeof renderCurationUI === 'function') renderCurationUI();
 }
 
 const OTHER_SENTINEL = '__OTHER__';
@@ -256,7 +325,7 @@ async function handleCategoryOther(selectId, val) {
   const res = await fetch('/api/v1/categories', {
     method: 'POST',
     headers: authHeaders(),
-    body: JSON.stringify({ name, code, wing: 'Signal Wing', description: '' }),
+    body: JSON.stringify({ name, code, wing: getDefaultWing(), description: '' }),
   });
   const data = await res.json();
   if (res.ok && data.bootstrap) {
@@ -276,6 +345,7 @@ function isFieldVisible(scope, fieldKey, fallback = true) {
 function applyDynamicFieldConfigs() {
   const configs = STATE.fieldConfigs || [];
   const isEventUpload = selectedUploadMode === 'event';
+  const ct = currentUploadContentType();
   document.querySelectorAll('[data-event-only="true"]').forEach((wrap) => {
     wrap.style.display = isEventUpload ? '' : 'none';
   });
@@ -283,19 +353,31 @@ function applyDynamicFieldConfigs() {
   const titleInput = document.getElementById('up-title');
   if (titleLbl) titleLbl.textContent = isEventUpload ? 'Event Name *' : 'Photo Title *';
   if (titleInput) titleInput.placeholder = isEventUpload ? 'Event name' : 'Photo title';
+  const courseLbl = document.getElementById('up-course-label');
+  const courseInput = document.getElementById('up-course-name');
+  if (courseLbl) courseLbl.textContent = isEventUpload ? 'Course Name' : 'Course';
+  if (courseInput) courseInput.placeholder = isEventUpload ? 'Course name (e.g. RC 75)' : 'Course (e.g. RC 75)';
+  const rollPanel = document.getElementById('up-named-roll-panel');
+  if (rollPanel) rollPanel.style.display = personFieldsApply(ct) ? '' : 'none';
 
-  document.querySelectorAll('[data-field-scope="photo"][data-field-key]').forEach((wrap) => {
+  document.querySelectorAll('#upload-photo-form [data-field-scope="photo"][data-field-key]').forEach((wrap) => {
     const key = wrap.getAttribute('data-field-key');
     const cfg = configs.find((f) => f.scope === 'photo' && f.fieldKey === key);
     if (!cfg) return;
-    const hideForEvent = isEventUpload && key === 'batchNumber';
-    const isVis = Boolean(cfg.visible) && !hideForEvent;
+    const isVis = Boolean(cfg.visible) && fieldAppliesTo(cfg, ct);
     wrap.style.display = isVis ? '' : 'none';
     const ctrl = wrap.querySelector('input, select, textarea');
     if (ctrl) {
       ctrl.required = Boolean(isVis && cfg.required);
     }
   });
+}
+
+/** True when the named core field should be shown/saved for a content type. */
+function isCoreFieldActive(fieldKey, contentType) {
+  const cfg = (STATE.fieldConfigs || []).find((f) => f.scope === 'photo' && f.fieldKey === fieldKey);
+  if (!cfg) return true;
+  return Boolean(cfg.visible) && fieldAppliesTo(cfg, contentType);
 }
 
 function collectCustomFields(prefix) {
@@ -320,8 +402,9 @@ async function handleCustomFieldSelectOther(groupKey, elId) {
 function renderCustomFields(prefix, customValues = {}) {
   const container = document.getElementById(`${prefix}-custom-fields-grid`);
   if (!container) return;
+  const ct = contentTypeForPrefix(prefix);
   const fields = (STATE.fieldConfigs || []).filter(
-    (f) => f.scope === 'photo' && !f.isCore && f.visible
+    (f) => f.scope === 'photo' && !f.isCore && f.visible && fieldAppliesTo(f, ct)
   );
   container.style.display = fields.length ? 'grid' : 'none';
   container.innerHTML = fields
@@ -391,26 +474,41 @@ async function logoutSession() {
   localStorage.removeItem('mcte_cv_token');
   STATE.authenticated = false;
   STATE.currentUser = null;
+  // Drop staff-only / unpublished content from memory before re-rendering the kiosk.
+  STATE.allPhotos = (STATE.allPhotos || []).filter(isPublishedItem);
+  STATE.allDocuments = (STATE.allDocuments || []).filter(
+    (d) => isPublishedItem(d) && d.visibility !== 'staff_only'
+  );
+  STATE.tagUsage = {};
   applyBootstrap(STATE);
   switchView('carousel');
 }
 
 function switchView(viewName) {
-  if (['upload', 'manage', 'taxonomy', 'ai', 'schema', 'users'].includes(viewName) && (!STATE.authenticated || !STATE.currentUser)) {
+  if (['upload', 'manage', 'taxonomy', 'ai', 'schema', 'users', 'enhance', 'settings'].includes(viewName) && (!STATE.authenticated || !STATE.currentUser)) {
     openLoginModal();
     return;
   }
-  if (['users', 'schema'].includes(viewName) && STATE.currentUser.role !== 'admin') {
+  if (['users', 'schema', 'enhance', 'settings'].includes(viewName) && STATE.currentUser.role !== 'admin') {
     return;
   }
-  ['carousel', 'archive', 'docs', 'upload', 'manage', 'taxonomy', 'ai', 'schema', 'users'].forEach((v) => {
+  ['carousel', 'search', 'archive', 'docs', 'upload', 'manage', 'taxonomy', 'ai', 'schema', 'users', 'enhance', 'settings'].forEach((v) => {
     const panel = document.getElementById(`view-${v}`);
     const btn = document.getElementById(`nav-${v}`);
     if (panel) panel.classList.toggle('active', v === viewName);
     if (btn) btn.classList.toggle('active', v === viewName);
   });
+  if (viewName === 'taxonomy' && typeof loadPeopleDb === 'function') loadPeopleDb();
+  if (viewName === 'search' && typeof openUniversalSearch === 'function') openUniversalSearch();
+  if (viewName === 'archive') {
+    if (typeof clearGalleryFilters === 'function') {
+      clearGalleryFilters();
+    } else {
+      renderGalleryGrid();
+    }
+  }
   if (viewName === 'docs') {
-    ['docs-search-input', 'docs-filter-type', 'docs-filter-wing', 'docs-filter-month', 'docs-filter-year', 'docs-filter-tag', 'docs-filter-vis'].forEach((id) => {
+    ['docs-search-input', 'docs-filter-type', 'docs-filter-wing', 'docs-filter-month', 'docs-filter-year', 'docs-filter-tag', 'docs-filter-vis', 'docs-filter-course', 'docs-sort'].forEach((id) => {
       const el = document.getElementById(id);
       if (el) el.value = '';
     });
@@ -427,16 +525,60 @@ function switchView(viewName) {
   if (viewName === 'ai') {
     renderAiGatewayPanel();
   }
+  if (viewName === 'enhance' && typeof renderEnhancePanel === 'function') {
+    renderEnhancePanel();
+  }
+  if (viewName === 'settings' && typeof renderSettingsPanel === 'function') {
+    renderSettingsPanel(true);
+  }
 }
+
+let GALLERY_PAGE = 1;
+let GALLERY_FILTER_KEY = '';
+let GALLERY_NAV_IDS = [];
 
 function renderGalleryGrid() {
   const grid = document.getElementById('gallery-grid');
   const f = getFilterValues('gallery');
-  const filtered = (STATE.photos || []).filter((item) => photoMatchesFilters(item, f));
+  // Visitors see Published only; signed-in staff see every photo (drafts too, never Trash).
+  const isStaff = Boolean(STATE.authenticated && STATE.currentUser);
+  if (typeof ensureGalleryStatusFilter === 'function') ensureGalleryStatusFilter(isStaff);
+  if (typeof populateYearFilter === 'function') populateYearFilter('gallery');
+  const statusWanted = isStaff ? (document.getElementById('gallery-status-filter')?.value || '') : 'published';
+  f.status = statusWanted;
+  const source = isStaff
+    ? (STATE.allPhotos || STATE.photos || []).filter((p) => (p.status || 'published') !== 'trash')
+    : (STATE.photos || []);
+  const filtered = sortArchiveList(source
+    .filter((item) => !statusWanted || (item.status || 'published') === statusWanted)
+    .filter((item) => photoMatchesFilters(item, f)), f.sort);
+  GALLERY_NAV_IDS = filtered.map((p) => p.id);
 
-  grid.innerHTML = filtered.length
-    ? filtered.map(renderPhotoCardHtml).join('')
+  const key = JSON.stringify(f);
+  if (key !== GALLERY_FILTER_KEY) {
+    GALLERY_FILTER_KEY = key;
+    GALLERY_PAGE = 1;
+  }
+  const perPage = getPerPage('gallery');
+  const pages = Math.max(1, Math.ceil(filtered.length / perPage));
+  GALLERY_PAGE = Math.min(Math.max(1, GALLERY_PAGE), pages);
+  const pageItems = filtered.slice((GALLERY_PAGE - 1) * perPage, GALLERY_PAGE * perPage);
+
+  // While searching (text or person filter) show each match as photo + names below, row-wise.
+  const searching = Boolean(f.q || f.person);
+  grid.className = searching ? 'search-result-list' : 'card-grid';
+  grid.innerHTML = pageItems.length
+    ? renderWithGroupHeads(pageItems, filtered, f.sort, (p) => (searching ? renderSearchResultHtml(p, f) : renderPhotoCardHtml(p)))
     : '<div class="meta-box" style="grid-column:1/-1;padding:24px;">No photographs matched your filters. Try clearing filters or upload a new photograph.</div>';
+  if (typeof renderPagination === 'function') {
+    renderPagination('gallery-pagination', GALLERY_PAGE, filtered.length, perPage, 'goGalleryPage');
+  }
+}
+
+function goGalleryPage(page) {
+  GALLERY_PAGE = page;
+  renderGalleryGrid();
+  document.getElementById('view-archive')?.scrollTo?.({ top: 0, behavior: 'smooth' });
 }
 
 document.addEventListener('click', (e) => {
@@ -448,6 +590,13 @@ document.addEventListener('click', (e) => {
 });
 
 document.addEventListener('keydown', (e) => {
+  const lightboxOpen = document.getElementById('photo-lightbox-modal')?.classList.contains('open');
+  const typing = /^(INPUT|TEXTAREA|SELECT)$/.test((e.target && e.target.tagName) || '');
+  if (lightboxOpen && !typing && (e.key === 'ArrowLeft' || e.key === 'ArrowRight') && typeof stepLightbox === 'function') {
+    e.preventDefault();
+    stepLightbox(e.key === 'ArrowLeft' ? -1 : 1);
+    return;
+  }
   if (e.key === 'Escape') {
     closePhotoLightbox();
     closeLoginModal();
@@ -457,3 +606,26 @@ document.addEventListener('keydown', (e) => {
   }
 });
 
+
+/* ---- Survive a server restart during long jobs (bulk upload) ----
+   A restart makes the gateway answer 502 DJANGO_SERVER_STARTING, or the connection fails outright.
+   Wait and retry (about 3 minutes in total) instead of failing the item. `onWait(msg)` shows progress. */
+const SERVER_RETRY_DELAYS = [2, 3, 5, 5, 10, 10, 15, 15, 20, 20, 30, 30, 30];
+
+async function fetchWithServerRetry(url, opts = {}, onWait = null) {
+  for (let attempt = 0; ; attempt += 1) {
+    let transient = '';
+    try {
+      const res = await fetch(url, opts);
+      if (![502, 503, 504].includes(res.status)) return res;
+      transient = `server is restarting (HTTP ${res.status})`;
+      if (attempt >= SERVER_RETRY_DELAYS.length) return res;
+    } catch (err) {
+      transient = 'server not reachable';
+      if (attempt >= SERVER_RETRY_DELAYS.length) throw err;
+    }
+    const wait = SERVER_RETRY_DELAYS[attempt];
+    if (onWait) onWait(`Waiting for the server (${transient}) — retrying in ${wait}s…`);
+    await new Promise((r) => setTimeout(r, wait * 1000));
+  }
+}

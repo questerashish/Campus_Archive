@@ -17,6 +17,38 @@
               <span class="material-symbols-outlined" style="font-size:17px;">tune</span>
               <span id="docs-filters-toggle-label">More Filters</span>
             </button>
+            <button type="button" class="btn-outline staff-only-btn" onclick="startUploadFlow('doc', false)" style="{% if not authenticated %}display:none;{% endif %}">
+              <span class="material-symbols-outlined" style="font-size:17px;">upload_file</span>
+              <span>Upload Document</span>
+            </button>
+            <button type="button" class="btn-primary staff-only-btn" onclick="startUploadFlow('doc_bulk', false)" style="{% if not authenticated %}display:none;{% endif %}">
+              <span class="material-symbols-outlined" style="font-size:17px;">library_add</span>
+              <span>Bulk Upload Documents</span>
+            </button>
+            <button type="button" id="docs-screen-options-btn" class="btn-outline staff-only-btn" aria-expanded="false" aria-controls="docs-screen-options" onclick="toggleScreenOptions('docs')" style="{% if not authenticated %}display:none;{% endif %}">
+              <span class="material-symbols-outlined" style="font-size:17px;">view_column</span>
+              <span>Screen Options</span>
+            </button>
+          </div>
+        </div>
+
+        <div id="docs-screen-options" class="archival-card screen-options-drawer" style="display:none;">
+          <div class="kicker">SCREEN OPTIONS (STAFF)</div>
+          <div style="display:flex;gap:18px;flex-wrap:wrap;align-items:flex-end;">
+            <fieldset class="screen-options-cols">
+              <legend class="meta-label">Show on cards</legend>
+              <label><input type="checkbox" data-screen-col="accession" /> Accession ID</label>
+              <label><input type="checkbox" data-screen-col="author" /> Author</label>
+              <label><input type="checkbox" data-screen-col="course" /> Course</label>
+              <label><input type="checkbox" data-screen-col="checksum" /> Checksum</label>
+              <label><input type="checkbox" data-screen-col="uploader" /> Uploader</label>
+            </fieldset>
+            <div>
+              <label class="meta-label" for="docs-per-page">Items per page</label>
+              <input id="docs-per-page" type="number" min="6" max="200" step="1" class="input-control" style="width:110px;" />
+            </div>
+            <button type="button" class="btn-primary" onclick="saveScreenOptions('docs')">Apply</button>
+            <span id="docs-screen-options-feedback" class="font-mono" style="font-size:11px;color:var(--success);"></span>
           </div>
         </div>
 
@@ -102,6 +134,23 @@
                   </select>
                 </div>
                 <div>
+                  <label class="meta-label" for="docs-filter-course">Course</label>
+                  <select id="docs-filter-course" class="select-control" onchange="runDocsSearch()">
+                    <option value="">All Courses</option>
+                  </select>
+                </div>
+                <div>
+                  <label class="meta-label" for="docs-sort">Sort By</label>
+                  <select id="docs-sort" class="select-control" onchange="renderDocsGrid(...(DOCS_LAST_ARGS || [null, {}]))">
+                    <option value="">Default / best match</option>
+                    <option value="newest">Newest first</option>
+                    <option value="oldest">Oldest first</option>
+                    <option value="course">Course (A–Z)</option>
+                    <option value="wing">Faculty / Wing (A–Z)</option>
+                    <option value="title">Title (A–Z)</option>
+                  </select>
+                </div>
+                <div>
                   <label class="meta-label" for="docs-filter-tag">Tag</label>
                   <select id="docs-filter-tag" class="select-control" onchange="runDocsSearch()">
                     <option value="">All Tags</option>
@@ -127,6 +176,7 @@
               </div>
             </div>
             <div id="docs-grid" class="docs-blog-grid"></div>
+            <div id="docs-pagination" class="pagination-bar"></div>
           </div>
         </div>
       </div>
